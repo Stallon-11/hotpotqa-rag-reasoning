@@ -12,3 +12,4 @@ print(f"Total examples: {len(data)}\n")
 # Print the questions
 for i, item in enumerate(data[:10]):  # print first 10 questions for demo
     print(f"Question {i+1}: {item['question']}")
+    print(f"Answer : {item['answer']}\n")
