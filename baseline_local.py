@@ -10,12 +10,43 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PROMPT = (
-    "You are a precise factual question-answering system. "
-    "Return only the shortest complete final answer, without explanation or Markdown. "
-    "For yes/no questions, output exactly yes or no. "
-    "For dates and numbers, include the detail requested by the question."
-)
+PROMPTS = {
+    "minV1": "answers questions",
+    "midV1": (
+        "You are a precise factual question-answering system. "
+        "Return only the shortest complete final answer, without explanation or Markdown. "
+        "For yes/no questions, output exactly yes or no. "
+        "For dates and numbers, include the detail requested by the question."
+    ),
+    "longV1": (
+        "You are a factual question-answering system.\n"
+        "Return only the concise, complete final answer.\n"
+        "Do not include explanations, intermediate reasoning, citations,\n"
+        "introductory phrases, or Markdown.\n"
+        'For yes/no questions, return exactly "yes" or "no".\n'
+        "Include all information needed to answer the question,\n"
+        "such as the complete requested date or all requested names."
+    ),
+}
+DEFAULT_PROMPT_VERSION = "minV1"
+PROMPT = PROMPTS[DEFAULT_PROMPT_VERSION]
+
+
+def resolve_prompt(version=DEFAULT_PROMPT_VERSION, prompt_file=None):
+    """Select fixed system text, without reading any evaluation examples."""
+    if prompt_file is None:
+        if version not in PROMPTS:
+            raise SystemExit(f"Unknown prompt version: {version}")
+        return version, PROMPTS[version], "builtin"
+    path = (ROOT / prompt_file).resolve()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise SystemExit(f"Cannot read UTF-8 prompt file: {path}: {exc}") from exc
+    if not text.strip():
+        raise SystemExit(f"Prompt file is empty: {path}")
+    source = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+    return "custom", text, source
 
 
 def read_json(path: Path):
@@ -118,6 +149,7 @@ def offline_review(path: Path):
 
 
 def run(args):
+    prompt_version, prompt, prompt_source = resolve_prompt(args.prompt_version, args.prompt_file)
     data_path = (ROOT / args.data).resolve()
     try:
         relative_data_path = data_path.relative_to(ROOT.resolve()).as_posix()
@@ -127,6 +159,7 @@ def run(args):
     print(f"Loaded {size} questions; selected first {len(selected)} in original order")
     print(f"First: {selected[0]['question']}")
     print("Mode: Direct LLM — question only (no context or gold answer)")
+    print(f"Prompt version: {prompt_version} ({prompt_source})\n{prompt}")
     if not args.execute:
         print("Preview only. Add --execute to call the paid API.")
         return
@@ -147,7 +180,10 @@ def run(args):
     cfg = {
         "method": "direct",
         "model": args.model,
-        "prompt": PROMPT,
+        "prompt": prompt,
+        "prompt_version": prompt_version,
+        "prompt_source": prompt_source,
+        "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "thinking": "disabled",
         "temperature": 0,
         "max_tokens": 128,
@@ -156,7 +192,13 @@ def run(args):
         "question_ids": [sample["_id"] for sample in selected],
     }
     if config_path.exists():
-        if read_json(config_path) != cfg:
+        stored = read_json(config_path)
+        # Old runs already stored the exact prompt text. Allow their missing
+        # metadata without changing the old file or weakening the text check.
+        prompt_metadata = {"prompt_version", "prompt_source", "prompt_sha256"}
+        comparable = {key: value for key, value in cfg.items()
+                      if key not in prompt_metadata or key in stored}
+        if stored != comparable:
             raise SystemExit("Existing run has different configuration. Choose a new --run-id.")
     else:
         if destination.exists() and any(destination.iterdir()):
@@ -174,7 +216,7 @@ def run(args):
             response = client.chat.completions.create(
                 model=args.model,
                 messages=[
-                    {"role": "system", "content": PROMPT},
+                    {"role": "system", "content": prompt},
                     {"role": "user", "content": sample["question"]},
                 ],
                 temperature=0,
@@ -218,7 +260,7 @@ def run(args):
     print(f"Saved to: {destination}")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description="HotpotQA local Direct LLM baseline")
     parser.add_argument("--data", default="data/splits/local_train_200.json")
     parser.add_argument("--limit", type=int, default=5)
@@ -226,8 +268,22 @@ if __name__ == "__main__":
     parser.add_argument("--run-id", default="direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call DeepSeek API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")
-    args = parser.parse_args()
-    if args.review:
+    prompt_options = parser.add_mutually_exclusive_group()
+    prompt_options.add_argument("--prompt-version", "--prompt", choices=tuple(PROMPTS),
+                                default=DEFAULT_PROMPT_VERSION, help="System prompt version (default: minimal_v1)")
+    prompt_options.add_argument("--prompt-file", type=Path,
+                                help="Custom UTF-8 system prompt; relative paths use the project root")
+    parser.add_argument("--list-prompts", action="store_true", help="Print built-in prompts and exit without API/data access")
+    args = parser.parse_args(argv)
+    if args.list_prompts:
+        for version, text in PROMPTS.items():
+            label = " (default)" if version == DEFAULT_PROMPT_VERSION else ""
+            print(f"[{version}]{label}\n{text}\n")
+    elif args.review:
         offline_review(args.review)
     else:
         run(args)
+
+
+if __name__ == "__main__":
+    main()
