@@ -40,8 +40,8 @@ Use `--prompt-version` (or its alias `--prompt`) to select a fixed system prompt
 | Version | Purpose |
 | --- | --- |
 | `minV1` (default) | Exactly `answers questions`, preserving the current minimal baseline |
-| `concise_v1` | The previous short-answer prompt used by the existing hard run1/run2 results |
-| `direct_short_v1` | Concise, complete final answers; no explanations, reasoning, citations or Markdown |
+| `midV1` | The previous short-answer prompt used by the existing hard run1/run2 results |
+| `longV1` | Concise, complete final answers; no explanations, reasoning, citations or Markdown |
 
 Inspect every built-in prompt without loading data or calling the API:
 
@@ -55,14 +55,14 @@ Preview five hard Training questions with the selected prompt:
 python baseline_local.py \
   --data data/splits/local_train_hard_200_seed2026.json \
   --limit 5 \
-  --run-id hard_short_v1_smoke \
-  --prompt-version direct_short_v1
+  --run-id hard_longV1_smoke \
+  --prompt-version longV1
 ```
 
 Add `--execute` when you want to run that experiment. For a 200-question comparison,
 use `--limit 200` and a new run ID for each prompt or repeat. Without
 `--prompt-version`, the default remains `minV1`; it does not silently restore
-the previous longer prompt. Existing hard run1/run2 use `concise_v1`, and hard run3
+the previous longer prompt. Existing hard run1/run2 use `midV1`, and hard run3
 uses `minV1`.
 
 To try your own prompt, create a UTF-8 text file and pass it instead:

@@ -270,7 +270,7 @@ def main(argv=None):
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")
     prompt_options = parser.add_mutually_exclusive_group()
     prompt_options.add_argument("--prompt-version", "--prompt", choices=tuple(PROMPTS),
-                                default=DEFAULT_PROMPT_VERSION, help="System prompt version (default: minimal_v1)")
+                                default=DEFAULT_PROMPT_VERSION, help="System prompt version (default: minV1)")
     prompt_options.add_argument("--prompt-file", type=Path,
                                 help="Custom UTF-8 system prompt; relative paths use the project root")
     parser.add_argument("--list-prompts", action="store_true", help="Print built-in prompts and exit without API/data access")

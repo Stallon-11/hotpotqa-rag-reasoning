@@ -163,7 +163,7 @@ class PromptVersionTests(unittest.TestCase):
         for version in ("minV1", "midV1", "longV1"):
             with self.subTest(version=version):
                 offset = len(self.requests)
-                flag = "--prompt" if version == "concise_v1" else "--prompt-version"
+                flag = "--prompt" if version == "midV1" else "--prompt-version"
                 self.invoke(flag, version, run_id=version)
                 self.assert_prompt_metadata(self.read_config(version), version, baseline.PROMPTS[version])
                 self.assertEqual(len(self.requests) - offset, 2)
@@ -187,7 +187,7 @@ class PromptVersionTests(unittest.TestCase):
         self.invoke()
         previous = self.config_path().read_bytes()
         with self.assertRaises(SystemExit):
-            self.invoke("--prompt-version", "concise_v1")
+            self.invoke("--prompt-version", "midV1")
         self.assertEqual(self.config_path().read_bytes(), previous)
         self.assertEqual(len(self.requests), 2)
 
@@ -231,7 +231,7 @@ class PromptVersionTests(unittest.TestCase):
     def test_legacy_compatibility_does_not_ignore_changed_original_fields(self):
         self.make_legacy_config()
         previous = self.config_path().read_bytes()
-        for flags in (("--prompt-version", "concise_v1"), ("--model", "different-model")):
+        for flags in (("--prompt-version", "midV1"), ("--model", "different-model")):
             with self.subTest(flags=flags), self.assertRaises(SystemExit):
                 self.invoke(*flags)
         self.assertEqual(self.config_path().read_bytes(), previous)
