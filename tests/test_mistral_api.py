@@ -57,13 +57,13 @@ class MistralAPITests(unittest.TestCase):
         dotenv = ModuleType("dotenv")
         self.load_dotenv = Mock(return_value=False)
         dotenv.load_dotenv = self.load_dotenv
-        evaluator = SimpleNamespace(
-            f1_score=lambda prediction, gold: (0.0, 0.0, 0.0),
-            exact_match_score=lambda prediction, gold: False,
+        self.scorer = SimpleNamespace(
+            f1_score=Mock(return_value=(0.0, 0.0, 0.0)),
+            exact_match_score=Mock(return_value=False),
         )
         patches = [
             patch.object(baseline, "ROOT", self.root),
-            patch.object(baseline, "evaluator", return_value=evaluator),
+            patch.object(baseline, "evaluator", return_value=self.scorer),
             patch.dict(sys.modules, {"openai": openai, "dotenv": dotenv}),
             patch.dict(os.environ, {"MISTRAL_API_KEY": self.KEY}, clear=True),
             patch.object(socket, "getaddrinfo", side_effect=AssertionError("Network forbidden")),
@@ -80,7 +80,7 @@ class MistralAPITests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value), encoding="utf-8")
 
-    def invoke(self, *flags, run_id="mistral_test", limit=2, execute=True):
+    def invoke(self, *flags, run_id="mistral_test", limit=2, execute=True, expect_exit=None):
         args = ["--data", "data/synthetic.json", "--limit", str(limit)]
         if run_id is not None:
             args.extend(["--run-id", run_id])
@@ -88,7 +88,12 @@ class MistralAPITests(unittest.TestCase):
         if execute:
             args.append("--execute")
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            baseline.main(args)
+            if expect_exit is None:
+                baseline.main(args)
+            else:
+                with self.assertRaises(SystemExit) as error:
+                    baseline.main(args)
+                self.assertEqual(error.exception.code, expect_exit)
         return output.getvalue()
 
     def result_dir(self, run_id="mistral_test"):
@@ -131,6 +136,152 @@ class MistralAPITests(unittest.TestCase):
         self.assertEqual(self.read_result("metrics.json", "mistral_direct_smoke_v1")["status"],
                          "COMPLETE")
         self.assert_no_key_saved(output)
+
+    def test_ministral_models_omit_reasoning_options_and_record_null(self):
+        for size in ("3b", "8b", "14b"):
+            for version in ("latest", "2512"):
+                model = f"ministral-{size}-{version}"
+                with self.subTest(model=model):
+                    offset = len(self.requests)
+                    self.invoke("--model", model, run_id=model)
+                    self.assertEqual(len(self.requests) - offset, 2)
+                    for request in self.requests[offset:]:
+                        self.assertEqual(request["model"], model)
+                        self.assertNotIn("reasoning_effort", request)
+                        self.assertNotIn("extra_body", request)
+                        self.assertEqual(request["temperature"], 0)
+                        self.assertEqual(request["max_tokens"], 128)
+                    config = self.read_result("config.json", model)
+                    self.assertEqual(config["model"], model)
+                    self.assertIsNone(config["reasoning_effort"])
+                    self.assertEqual(self.read_result("metrics.json", model)["status"],
+                                     "COMPLETE")
+
+    def test_high_reasoning_and_token_budget_reach_request_and_config(self):
+        for flag in ("--reasoning-effort", "--reasoning_effort"):
+            with self.subTest(flag=flag):
+                run_id = flag.lstrip("-")
+                offset = len(self.requests)
+                self.invoke(flag, "high", "--max-tokens", "2048", run_id=run_id)
+                for request in self.requests[offset:]:
+                    self.assertEqual(request["extra_body"], {"reasoning_effort": "high"})
+                    self.assertEqual(request["max_tokens"], 2048)
+                self.assertEqual(len(self.requests) - offset, 2)
+                config = self.read_result("config.json", run_id)
+                self.assertEqual(config["reasoning_effort"], "high")
+                self.assertEqual(config["max_tokens"], 2048)
+
+    def test_auto_selects_compatible_large_effort_and_omits_unknown_model_option(self):
+        cases = [
+            ("mistral-large-4", "low"),
+            ("mistral-large-4-0", "low"),
+            ("mistral-large-latest", "low"),
+            ("unknown-model-for-offline-test", None),
+        ]
+        for model, expected in cases:
+            with self.subTest(model=model):
+                offset = len(self.requests)
+                self.invoke("--model", model, run_id=model)
+                self.assertEqual(len(self.requests) - offset, 2)
+                for request in self.requests[offset:]:
+                    if expected is None:
+                        self.assertNotIn("extra_body", request)
+                    else:
+                        self.assertEqual(request["extra_body"], {"reasoning_effort": expected})
+                self.assertEqual(self.read_result("config.json", model)["reasoning_effort"], expected)
+
+    def test_explicit_efforts_pass_through_for_unknown_models(self):
+        for effort in ("none", "low", "medium", "high", "omit"):
+            with self.subTest(effort=effort):
+                offset = len(self.requests)
+                self.invoke("--model", "unknown-model-for-offline-test",
+                            "--reasoning-effort", effort, run_id=effort)
+                for request in self.requests[offset:]:
+                    if effort == "omit":
+                        self.assertNotIn("extra_body", request)
+                    else:
+                        self.assertEqual(request["extra_body"], {"reasoning_effort": effort})
+                expected = None if effort == "omit" else effort
+                self.assertEqual(self.read_result("config.json", effort)["reasoning_effort"], expected)
+
+    def test_known_reasoning_models_accept_their_supported_efforts(self):
+        cases = [("mistral-small-2603", "high"),
+                 ("mistral-medium-3-5", "none"),
+                 ("mistral-medium-3", "high"),
+                 ("mistral-medium-latest", "high"),
+                 ("mistral-large-4", "medium"),
+                 ("mistral-large-latest", "high")]
+        for model, effort in cases:
+            with self.subTest(model=model, effort=effort):
+                offset = len(self.requests)
+                self.invoke("--model", model, "--reasoning-effort", effort, run_id=model)
+                self.assertEqual(len(self.requests) - offset, 2)
+                for request in self.requests[offset:]:
+                    self.assertEqual(request["extra_body"], {"reasoning_effort": effort})
+                self.assertEqual(self.read_result("config.json", model)["reasoning_effort"], effort)
+
+    def test_unsupported_known_model_efforts_fail_before_data_or_client_access(self):
+        cases = []
+        for model in ("mistral-small-2603", "mistral-small-latest",
+                      "mistral-medium-3-5", "mistral-medium-3", "mistral-medium-latest"):
+            cases.extend((model, effort) for effort in ("low", "medium"))
+        cases.extend((model, "none") for model in
+                     ("mistral-large-4", "mistral-large-4-0", "mistral-large-latest"))
+        for size in ("3b", "8b", "14b"):
+            for version in ("latest", "2512"):
+                cases.extend((f"ministral-{size}-{version}", effort)
+                             for effort in ("none", "low", "medium", "high"))
+        with patch.object(baseline, "load_samples", side_effect=AssertionError("No dataset read")):
+            for model, effort in cases:
+                with self.subTest(model=model, effort=effort):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit):
+                            self.invoke("--model", model, "--reasoning-effort", effort)
+        self.assertEqual(self.clients, [])
+        self.create.assert_not_called()
+        self.load_dotenv.assert_not_called()
+        self.assertFalse((self.root / "results").exists())
+
+    def test_invalid_budget_or_effort_is_rejected_by_cli_without_loading_data(self):
+        flags = [("--max-tokens", value) for value in ("0", "-1", "1.5", "not-a-number")]
+        flags.append(("--reasoning-effort", "ultra"))
+        with patch.object(baseline, "load_samples", side_effect=AssertionError("No dataset read")):
+            for option, value in flags:
+                with self.subTest(option=option, value=value):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        self.invoke(option, value, expect_exit=2)
+        self.assertEqual(self.clients, [])
+        self.create.assert_not_called()
+        self.assertFalse((self.root / "results").exists())
+
+    def test_changed_effort_or_token_budget_cannot_resume_same_run(self):
+        self.invoke()
+        before = self.snapshot()
+        for flags in (("--reasoning-effort", "high"), ("--max-tokens", "512")):
+            with self.subTest(flags=flags):
+                with self.assertRaisesRegex(SystemExit, "different configuration"):
+                    self.invoke(*flags)
+                self.assertEqual(self.snapshot(), before)
+                self.assertEqual(len(self.requests), 2)
+                self.assertEqual(len(self.clients), 1)
+
+    def test_equivalent_auto_and_explicit_efforts_resume_existing_records(self):
+        for model, explicit in (("mistral-small-latest", "none"),
+                                ("ministral-14b-2512", "omit")):
+            with self.subTest(model=model, explicit=explicit):
+                offset = len(self.requests)
+                self.invoke("--model", model, run_id=model)
+                config_before = (self.result_dir(model) / "config.json").read_bytes()
+                records = self.read_result("records.json", model)
+                del records["two"]
+                self.write_json(self.result_dir(model) / "records.json", records)
+                self.invoke("--model", model, "--reasoning-effort", explicit, run_id=model)
+                self.assertEqual(len(self.requests) - offset, 3)
+                self.assertEqual(self.requests[-1]["messages"][-1]["content"], "Question two?")
+                self.assertEqual((self.result_dir(model) / "config.json").read_bytes(), config_before)
+                self.invoke("--model", model, run_id=model)
+                self.assertEqual(len(self.requests) - offset, 3)
+                self.assertEqual(self.read_result("metrics.json", model)["status"], "COMPLETE")
 
     def test_deepseek_key_cannot_substitute_for_missing_mistral_key(self):
         with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "synthetic-deepseek-key"}, clear=True):
@@ -236,6 +387,102 @@ class MistralAPITests(unittest.TestCase):
                 self.assertEqual(len(self.requests), 2)
                 self.assertEqual(len(self.clients), 1)
 
+    def test_mixed_content_chunks_score_and_save_only_final_text(self):
+        ordinary_response = self.create.side_effect
+        chunks = [
+            {"type": "thinking", "text": "PRIVATE_DECOY",
+             "thinking": [{"type": "text", "text": "PRIVATE_THOUGHT"}]},
+            SimpleNamespace(type="thinking", text="PRIVATE_OBJECT_DECOY",
+                            thinking=[SimpleNamespace(type="text", text="PRIVATE_OBJECT_THOUGHT")]),
+            {"type": "text", "text": "  final "},
+            SimpleNamespace(type="text", text="answer  "),
+        ]
+
+        def respond_with_chunks(**kwargs):
+            response = ordinary_response(**kwargs)
+            response.choices[0].message.content = chunks
+            return response
+
+        self.create.side_effect = respond_with_chunks
+        output = self.invoke("--reasoning-effort", "high")
+        expected_scores = [("final answer", row["answer"]) for row in self.rows]
+        self.assertEqual([item.args for item in self.scorer.f1_score.call_args_list], expected_scores)
+        self.assertEqual([item.args for item in self.scorer.exact_match_score.call_args_list], expected_scores)
+        records = self.read_result("records.json")
+        self.assertEqual([records[row["_id"]]["prediction"] for row in self.rows],
+                         ["final answer", "final answer"])
+        self.assertEqual(self.read_result("predictions.json")["answer"],
+                         {"one": "final answer", "two": "final answer"})
+        for private_text in ("PRIVATE_DECOY", "PRIVATE_THOUGHT",
+                             "PRIVATE_OBJECT_DECOY", "PRIVATE_OBJECT_THOUGHT"):
+            self.assertNotIn(private_text, output)
+            for path in self.result_dir().glob("*.json"):
+                self.assertNotIn(private_text, path.read_text(encoding="utf-8"))
+
+    def test_thinking_only_truncation_is_an_empty_answer_with_length_metrics(self):
+        ordinary_response = self.create.side_effect
+
+        def respond_with_thinking_only(**kwargs):
+            response = ordinary_response(**kwargs)
+            response.choices[0].message.content = [
+                {"type": "thinking", "thinking": [{"type": "text", "text": "private thought"}]}]
+            response.choices[0].finish_reason = "length"
+            return response
+
+        self.create.side_effect = respond_with_thinking_only
+        self.invoke("--reasoning-effort", "high", "--max-tokens", "1")
+        self.assertEqual([item.args[0] for item in self.scorer.f1_score.call_args_list], ["", ""])
+        self.assertEqual(self.read_result("predictions.json")["answer"], {"one": "", "two": ""})
+        metrics = self.read_result("metrics.json")
+        self.assertEqual(metrics["empty"], 2)
+        self.assertEqual(metrics["truncated"], 2)
+        self.assertEqual(metrics["completed"], 2)
+        self.assertEqual(metrics["status"], "COMPLETE")
+
+    def test_extract_answer_normalizes_plain_values_and_rejects_bad_shapes(self):
+        self.assertEqual(baseline.extract_answer(" \n final answer \t"), "final answer")
+        self.assertEqual(baseline.extract_answer(None), "")
+        self.assertEqual(baseline.extract_answer([]), "")
+        invalid = [
+            123,
+            {"type": "text", "text": "invalid top-level dict"},
+            [None],
+            [{"text": "missing type"}],
+            [{"type": "text"}],
+            [{"type": "text", "text": None}],
+            [SimpleNamespace(type="text", text=123)],
+            [{"type": "image_url", "image_url": "unused-image"}],
+        ]
+        for content in invalid:
+            with self.subTest(content=content):
+                with self.assertRaises(ValueError):
+                    baseline.extract_answer(content)
+
+    def test_malformed_content_preserves_completed_answers_and_exits_nonzero(self):
+        ordinary_response = self.create.side_effect
+
+        def malformed_second(**kwargs):
+            response = ordinary_response(**kwargs)
+            if len(self.requests) == 2:
+                response.choices[0].message.content = [{"type": "text", "text": 123}]
+            return response
+
+        self.create.side_effect = malformed_second
+        output = self.invoke("--reasoning-effort", "high", expect_exit=1)
+        self.assertIn("ValueError", output)
+        self.assertEqual(self.create.call_count, 2)
+        self.assertEqual(self.scorer.f1_score.call_count, 1)
+        self.assertEqual(set(self.read_result("records.json")), {"one"})
+        self.assertEqual(self.read_result("predictions.json")["answer"], {"one": "mock answer"})
+        metrics = self.read_result("metrics.json")
+        self.assertEqual((metrics["completed"], metrics["planned"], metrics["status"]),
+                         (1, 2, "PARTIAL"))
+        self.create.side_effect = ordinary_response
+        self.invoke("--reasoning-effort", "high")
+        self.assertEqual(self.create.call_count, 3)
+        self.assertEqual(self.requests[-1]["messages"][-1]["content"], "Question two?")
+        self.assertEqual(self.read_result("metrics.json")["status"], "COMPLETE")
+
     def test_api_error_redacts_key_and_keeps_partial_results_resumable(self):
         ordinary_response = self.create.side_effect
 
@@ -245,7 +492,7 @@ class MistralAPITests(unittest.TestCase):
             return ordinary_response(**kwargs)
 
         self.create.side_effect = fail_second
-        output = self.invoke()
+        output = self.invoke(expect_exit=1)
         self.assertIn("[REDACTED]", output)
         self.assert_no_key_saved(output)
         self.assertEqual(set(self.read_result("records.json")), {"one"})
@@ -255,6 +502,18 @@ class MistralAPITests(unittest.TestCase):
         self.assertEqual(len(self.requests), 2)
         self.assertEqual(self.requests[-1]["messages"][-1]["content"], "Question two?")
         self.assertEqual(self.read_result("metrics.json")["status"], "COMPLETE")
+        self.assert_no_key_saved(output)
+
+    def test_first_api_error_exits_nonzero_and_saves_empty_partial_summary(self):
+        self.create.side_effect = RuntimeError("reasoning_effort is not enabled for this model")
+        output = self.invoke("--model", "ministral-3b-latest", expect_exit=1)
+        self.assertIn("reasoning_effort is not enabled for this model", output)
+        self.assertEqual(self.create.call_count, 1)
+        self.assertEqual(len(self.clients), 1)
+        self.assertFalse((self.result_dir() / "records.json").exists())
+        self.assertEqual(self.read_result("metrics.json"),
+                         {"completed": 0, "planned": 2, "status": "PARTIAL"})
+        self.assertEqual(self.read_result("predictions.json"), {"answer": {}, "sp": {}})
         self.assert_no_key_saved(output)
 
 

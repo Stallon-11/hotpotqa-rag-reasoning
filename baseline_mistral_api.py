@@ -11,7 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 API_BASE_URL = "https://api.mistral.ai/v1"
-DEFAULT_MODEL = "mistral-small-latest"
+DEFAULT_MODEL = "mistral-small-latest" #you can change model to ministral-14b-2512
+SMALL_MEDIUM_REASONING_MODELS = {
+    "mistral-small-2603", "mistral-small-latest",
+    "mistral-medium-3-5", "mistral-medium-3", "mistral-medium-latest",
+}
+LARGE_REASONING_MODELS = {"mistral-large-4", "mistral-large-4-0", "mistral-large-latest"}
 PROMPTS = {
     "minV1": "answers questions",
     "midV1": (
@@ -32,6 +37,64 @@ PROMPTS = {
 }
 DEFAULT_PROMPT_VERSION = "minV1"
 PROMPT = PROMPTS[DEFAULT_PROMPT_VERSION]
+
+
+def resolve_reasoning_effort(model, requested="auto"):
+    """Resolve local CLI modes and reject unsupported known-model combinations."""
+    if requested == "omit":
+        return None
+    if requested == "auto":
+        if model in SMALL_MEDIUM_REASONING_MODELS:
+            return "none"
+        if model in LARGE_REASONING_MODELS:
+            return "low"
+        return None
+    if model.startswith("ministral-"):
+        raise SystemExit(
+            f"{model} does not support the reasoning_effort parameter. "
+            "Use --reasoning-effort omit (or auto). For a none/high comparison, "
+            "use a supported model such as mistral-small-2603."
+        )
+    supported = None
+    if model in SMALL_MEDIUM_REASONING_MODELS:
+        supported = {"none", "high"}
+    elif model in LARGE_REASONING_MODELS:
+        supported = {"low", "medium", "high"}
+    if supported is not None and requested not in supported:
+        raise SystemExit(
+            f"{model} supports reasoning effort {', '.join(sorted(supported))}; "
+            f"it does not support {requested}. Use a supported value, auto, or omit."
+        )
+    return requested
+
+
+def positive_int(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
+
+
+def extract_answer(content):
+    """Return only final answer text, excluding all thinking chunks."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if not isinstance(content, list):
+        raise ValueError("Unsupported response content format; expected text or a chunk list")
+    answer_parts = []
+    for chunk in content:
+        kind = chunk.get("type") if isinstance(chunk, dict) else getattr(chunk, "type", None)
+        if kind == "thinking":
+            continue
+        if kind != "text":
+            raise ValueError("Unsupported response chunk type; expected text or thinking")
+        text = chunk.get("text") if isinstance(chunk, dict) else getattr(chunk, "text", None)
+        if not isinstance(text, str):
+            raise ValueError("A final-answer text chunk must contain a string")
+        answer_parts.append(text)
+    return "".join(answer_parts).strip()
 
 
 def resolve_prompt(version=DEFAULT_PROMPT_VERSION, prompt_file=None):
@@ -151,6 +214,7 @@ def offline_review(path: Path):
 
 
 def run(args):
+    reasoning_effort = resolve_reasoning_effort(args.model, args.reasoning_effort)
     prompt_version, prompt, prompt_source = resolve_prompt(args.prompt_version, args.prompt_file)
     data_path = (ROOT / args.data).resolve()
     try:
@@ -160,6 +224,12 @@ def run(args):
     selected, size = load_samples(data_path, args.limit)
     print(f"Loaded {size} questions; selected first {len(selected)} in original order")
     print(f"First: {selected[0]['question']}")
+    print(f"Model: {args.model}")
+    print(f"Reasoning effort: {reasoning_effort if reasoning_effort is not None else 'parameter omitted'}")
+    print(f"Max output tokens: {args.max_tokens}")
+    if reasoning_effort not in (None, "none") and args.max_tokens == 128:
+        print("Reasoning also uses output tokens; the 128-token budget may leave no final answer. "
+              "Set --max-tokens explicitly and use the same budget for both compared runs.")
     print("Mode: Direct LLM — question only (no context or gold answer)")
     print(f"Prompt version: {prompt_version} ({prompt_source})\n{prompt}")
     if not args.execute:
@@ -188,9 +258,9 @@ def run(args):
         "prompt_version": prompt_version,
         "prompt_source": prompt_source,
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
-        "reasoning_effort": "none",
+        "reasoning_effort": reasoning_effort,
         "temperature": 0,
-        "max_tokens": 128,
+        "max_tokens": args.max_tokens,
         "dataset": relative_data_path,
         "dataset_sha256": sha256(data_path),
         "question_ids": [sample["_id"] for sample in selected],
@@ -213,7 +283,11 @@ def run(args):
         save_json(config_path, cfg)
     records_path = destination / "records.json"
     records = read_json(records_path) if records_path.exists() else {}
+    request_options = {}
+    if reasoning_effort is not None:
+        request_options["extra_body"] = {"reasoning_effort": reasoning_effort}
     client = OpenAI(api_key=key, base_url=API_BASE_URL, timeout=120, max_retries=4)
+    run_failed = False
     for index, sample in enumerate(selected, 1):
         qid = sample["_id"]
         if qid in records:
@@ -227,15 +301,19 @@ def run(args):
                     {"role": "user", "content": sample["question"]},
                 ],
                 temperature=0,
-                max_tokens=128,
-                extra_body={"reasoning_effort": "none"},
+                max_tokens=args.max_tokens,
+                **request_options,
             )
+            prediction = extract_answer(response.choices[0].message.content)
         except Exception as exc:
+            run_failed = True
             message = str(exc).replace(key, "[REDACTED]")
-            print(f"API error on {qid}: {type(exc).__name__}: {message}")
-            print("Saved previous answers; rerun with the same --run-id to resume.")
+            print(f"Request/response error on {qid}: {type(exc).__name__}: {message}")
+            if records:
+                print("Completed answers are saved. Fix the error and rerun with the same --run-id to resume.")
+            else:
+                print("No answers were completed. Fix the error and rerun with the same --run-id.")
             break
-        prediction = (response.choices[0].message.content or "").strip()
         f1, _, _ = module.f1_score(prediction, sample["answer"])
         em = int(module.exact_match_score(prediction, sample["answer"]))
         records[qid] = {
@@ -266,6 +344,8 @@ def run(args):
     print("\nSUMMARY (Answer metrics only)")
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
     print(f"Saved to: {destination}")
+    if run_failed:
+        raise SystemExit(1)
 
 
 def main(argv=None):
@@ -273,6 +353,11 @@ def main(argv=None):
     parser.add_argument("--data", default="data/splits/local_train_200.json")
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--reasoning-effort", "--reasoning_effort",
+                        choices=("auto", "omit", "none", "low", "medium", "high"), default="auto",
+                        help="Reasoning setting: auto selects a model-compatible default; omit sends no parameter")
+    parser.add_argument("--max-tokens", type=positive_int, default=128,
+                        help="Output token budget (default: 128); use the same budget for compared runs")
     parser.add_argument("--run-id", default="mistral_direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call the paid Mistral API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")

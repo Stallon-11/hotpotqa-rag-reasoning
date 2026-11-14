@@ -8,10 +8,14 @@ this branch starts with an empty `results/` directory for new Mistral experiment
 
 The Mistral version uses the existing `openai` client with
 `https://api.mistral.ai/v1`, reads `MISTRAL_API_KEY` from the project-root `.env`,
-and defaults to `mistral-small-latest`. It sends `reasoning_effort="none"`,
-`temperature=0`, and `max_tokens=128`. `--model` can select another model that
-supports this request configuration. The `latest` model alias may change over
-time; use a supported fixed model ID when an experiment needs a fixed version.
+and defaults to `mistral-small-latest`. It sends `temperature=0`; `--max-tokens`
+controls the output budget and still defaults to 128 for existing experiments.
+`--reasoning-effort` (alias `--reasoning_effort`) controls the reasoning parameter.
+Its default is `auto`: Small 4 / Medium 3.5 use `none`, Large 4 uses `low`, and
+Ministral / unrecognized models omit the parameter. Existing Small and Ministral
+commands retain their previous request settings and can resume matching runs.
+The `latest` model alias may change over time; use a supported fixed model ID when
+an experiment needs a fixed version.
 
 Official references: [OpenAI-compatible client](https://docs.mistral.ai/resources/migration-guides),
 [model quickstart](https://docs.mistral.ai/inference/quickstarts/send-your-first-request),
@@ -55,11 +59,71 @@ For the 200-question experiment, use a different run ID:
 python baseline_mistral_api.py --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id mistral_minV1_hard200_01 --prompt-version minV1 --execute
 ```
 
+To run the same 200 questions with Ministral 14B, use a separate run ID for each
+prompt. These commands make paid API calls:
+
+```cmd
+python baseline_mistral_api.py --model ministral-14b-2512 --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id ministral_14b_minV1_hard200_run1 --prompt-version minV1 --execute
+python baseline_mistral_api.py --model ministral-14b-2512 --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id ministral_14b_midV1_hard200_run1 --prompt-version midV1 --execute
+python baseline_mistral_api.py --model ministral-14b-2512 --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id ministral_14b_longV1_hard200_run1 --prompt-version longV1 --execute
+```
+
+### Compare reasoning settings
+
+Choose the setting with `--reasoning-effort`:
+
+| Setting | Meaning |
+| --- | --- |
+| `auto` (default) | Choose the model-specific default described above |
+| `omit` | Do not send the parameter; the provider chooses its default, which may include reasoning |
+| `none` | Explicit minimal-thinking mode without thinking chunks on supported Small / Medium models |
+| `low`, `medium`, `high` | Explicit reasoning effort, where supported by the selected model |
+
+The script checks known model capabilities before loading data or making requests:
+
+| Model IDs / aliases | Explicit API values supported by this script |
+| --- | --- |
+| `mistral-small-2603`, `mistral-small-latest` | `none`, `high` |
+| `mistral-medium-3-5`, `mistral-medium-3`, `mistral-medium-latest` | `none`, `high` |
+| `mistral-large-4`, `mistral-large-4-0`, `mistral-large-latest` | `low`, `medium`, `high` |
+| `ministral-*` | No explicit effort: use `auto` or `omit` |
+
+For other models, `auto` omits the parameter and an explicit value is forwarded
+without a local capability guarantee. Check the provider's model documentation.
+`omit` never means "reasoning off". Large 4 has no `none` mode, and the hosted
+Ministral models cannot be used for a `none` versus `high` toggle experiment.
+
+For a matched comparison, keep the model, questions, prompt, temperature, and
+output budget identical, and change only the reasoning setting and run ID.
+For example, these Windows CMD commands compare the same 200 hard questions with
+the same fixed Small 4 model and `minV1` prompt (**paid API calls**):
+
+```cmd
+python baseline_mistral_api.py --model mistral-small-2603 --reasoning-effort none --max-tokens 4096 --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id small2603_minV1_none_hard200_run1 --prompt-version minV1 --execute
+python baseline_mistral_api.py --model mistral-small-2603 --reasoning-effort high --max-tokens 4096 --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id small2603_minV1_high_hard200_run1 --prompt-version minV1 --execute
+```
+
+Repeat with `midV1` or `longV1` and new run IDs to compare those prompts. Remove
+`--execute` to preview. The 4096-token budget is a starting point, not a guarantee
+that every answer fits. Reasoning consumes output tokens; check `truncated` and
+`empty`, and use the same revised budget in both arms if needed. A larger cap
+permits more billed output tokens. The old 128-token results use a different
+budget and should not be treated as matched controls for these runs.
+
+Only final-answer text is scored and stored as `prediction`. The parser accepts
+plain text or thinking/text chunk lists and excludes thinking chunks from
+`records.json` and `predictions.json`. Thinking-only responses are recorded as
+empty answers; length-limited responses remain visible in `truncated`.
+
 Results are written to `results/<run-id>/` as `config.json`, `records.json`,
 `predictions.json`, and `metrics.json`. Check `metrics.json` for `status: COMPLETE`
-and the expected `completed` count. If a request fails, repeat the exact command
-to resume saved answers. A different provider, model, prompt, dataset, or selected
-question list requires a new run ID; do not reuse a DeepSeek run ID for Mistral.
+and the expected `completed` count. If a request fails, the script saves partial
+results and exits with code 1. Fix the reported error before repeating the exact
+command to resume saved answers. A different provider, model, effective reasoning
+setting, output token budget, prompt, dataset, or selected question list requires
+a new run ID; do not reuse a DeepSeek run ID for Mistral. The config records the
+effective `reasoning_effort` (`null` means omitted) and `max_tokens`, so equivalent
+settings such as `auto` and explicit `none` on Small can resume the same run.
 The API key is never saved in result configuration.
 
 The same `minV1`, `midV1`, `longV1`, `--prompt`, and `--prompt-file` options described
