@@ -3,7 +3,8 @@
 `baseline_mistral_api.py` is a complete copy of the original baseline adapted for
 Mistral. It keeps the same prompts, question selection, answer scoring, output
 files, preview mode, and resume checks. The original DeepSeek entry point remains
-`baseline_local.py`; the existing checked-in results are DeepSeek results.
+`baseline_local.py`. Historical DeepSeek results remain on `develop-baseline`;
+this branch starts with an empty `results/` directory for new Mistral experiments.
 
 The Mistral version uses the existing `openai` client with
 `https://api.mistral.ai/v1`, reads `MISTRAL_API_KEY` from the project-root `.env`,
@@ -71,7 +72,7 @@ python -B -m unittest discover -s tests -v
 
 ### Original DeepSeek baseline
 
-The following instructions and existing results refer to DeepSeek.
+The following instructions refer to DeepSeek; historical result files are on `develop-baseline`.
 Please create a .env file and put your DeepSeek API key in it (don't commit it or share it in the group chat).
 Baseline (with a minimal system prompt).
 
@@ -95,7 +96,7 @@ The full Dev set (`data/raw/hotpot_dev_fullwiki_v1.json`) comes from `prepare_da
 
 Without `--execute` it's only a preview. With `--execute` it calls the API and costs money.
 
-The results of this run are already in `results/local_direct_hard_200_run1/`. Running the command below again skips the questions that are already done, so it makes no API calls. Use a new `--run-id` for a new experiment.
+Historical results for this command are retained on `develop-baseline`, not in this branch. Running it here with `--execute` makes paid API calls when no local answers have been saved. Repeating an identical run skips saved answers; use a new `--run-id` for a new experiment.
 
 ```bash
 python baseline_local.py \
@@ -113,7 +114,7 @@ Use `--prompt-version` (or its alias `--prompt`) to select a fixed system prompt
 | Version | Purpose |
 | --- | --- |
 | `minV1` (default) | Exactly `answers questions`, preserving the current minimal baseline |
-| `midV1` | The previous short-answer prompt used by the existing hard run1/run2 results |
+| `midV1` | The previous short-answer prompt used by the historical hard run1/run2 results |
 | `longV1` | Concise, complete final answers; no explanations, reasoning, citations or Markdown |
 
 Inspect every built-in prompt without loading data or calling the API:
@@ -135,7 +136,7 @@ python baseline_local.py \
 Add `--execute` when you want to run that experiment. For a 200-question comparison,
 use `--limit 200` and a new run ID for each prompt or repeat. Without
 `--prompt-version`, the default remains `minV1`; it does not silently restore
-the previous longer prompt. Existing hard run1/run2 use `midV1`, and hard run3
+the previous longer prompt. Historical hard run1/run2 use `midV1`, and hard run3
 uses `minV1`.
 
 To try your own prompt, create a UTF-8 text file and pass it instead:
