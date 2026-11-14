@@ -1,4 +1,77 @@
-Currently based on DeepSeek.
+### Mistral API baseline
+
+`baseline_mistral_api.py` is a complete copy of the original baseline adapted for
+Mistral. It keeps the same prompts, question selection, answer scoring, output
+files, preview mode, and resume checks. The original DeepSeek entry point remains
+`baseline_local.py`; the existing checked-in results are DeepSeek results.
+
+The Mistral version uses the existing `openai` client with
+`https://api.mistral.ai/v1`, reads `MISTRAL_API_KEY` from the project-root `.env`,
+and defaults to `mistral-small-latest`. It sends `reasoning_effort="none"`,
+`temperature=0`, and `max_tokens=128`. `--model` can select another model that
+supports this request configuration. The `latest` model alias may change over
+time; use a supported fixed model ID when an experiment needs a fixed version.
+
+Official references: [OpenAI-compatible client](https://docs.mistral.ai/resources/migration-guides),
+[model quickstart](https://docs.mistral.ai/inference/quickstarts/send-your-first-request),
+and [reasoning parameter](https://docs.mistral.ai/inference/conversations/reasoning).
+
+For Windows **Command Prompt (CMD)**, run from the project directory. Create the
+virtual environment only if it does not already exist:
+
+```cmd
+python -m venv .venv
+.venv\Scripts\activate.bat
+python -m pip install openai python-dotenv ujson datasets
+```
+
+Create `.env` alongside the Python scripts, using `.env.example` as a template:
+
+```dotenv
+MISTRAL_API_KEY=your_mistral_api_key_here
+```
+
+Keep the real key only in your local `.env`, which is already ignored by Git.
+The Mistral script does not use `DEEPSEEK_API_KEY`.
+
+List prompts and preview five hard Training questions without an API call or key:
+
+```cmd
+python baseline_mistral_api.py --list-prompts
+python baseline_mistral_api.py --data data/splits/local_train_hard_200_seed2026.json --limit 5 --run-id mistral_minV1_smoke_01 --prompt-version minV1
+```
+
+The preview prints the selected count, first question, and prompt, then exits.
+To actually run those five questions, add `--execute` (**paid API calls**):
+
+```cmd
+python baseline_mistral_api.py --data data/splits/local_train_hard_200_seed2026.json --limit 5 --run-id mistral_minV1_smoke_01 --prompt-version minV1 --execute
+```
+
+For the 200-question experiment, use a different run ID:
+
+```cmd
+python baseline_mistral_api.py --data data/splits/local_train_hard_200_seed2026.json --limit 200 --run-id mistral_minV1_hard200_01 --prompt-version minV1 --execute
+```
+
+Results are written to `results/<run-id>/` as `config.json`, `records.json`,
+`predictions.json`, and `metrics.json`. Check `metrics.json` for `status: COMPLETE`
+and the expected `completed` count. If a request fails, repeat the exact command
+to resume saved answers. A different provider, model, prompt, dataset, or selected
+question list requires a new run ID; do not reuse a DeepSeek run ID for Mistral.
+The API key is never saved in result configuration.
+
+The same `minV1`, `midV1`, `longV1`, `--prompt`, and `--prompt-file` options described
+below apply to both entry points. To change prompt versions, also choose a new
+run ID. Offline tests cover both providers and make no real API requests:
+
+```cmd
+python -B -m unittest discover -s tests -v
+```
+
+### Original DeepSeek baseline
+
+The following instructions and existing results refer to DeepSeek.
 Please create a .env file and put your DeepSeek API key in it (don't commit it or share it in the group chat).
 Baseline (with a minimal system prompt).
 
