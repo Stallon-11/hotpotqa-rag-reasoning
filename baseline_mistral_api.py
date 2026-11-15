@@ -1,8 +1,7 @@
-from __future__ import annotations
+"""Run a question-only Mistral baseline and score the saved answers."""
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 import time
@@ -11,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 API_BASE_URL = "https://api.mistral.ai/v1"
-DEFAULT_MODEL = "mistral-small-latest" #you can change model to ministral-14b-2512
+# Change this default or pass --model on the command line.
+DEFAULT_MODEL = "mistral-small-latest"
 SMALL_MEDIUM_REASONING_MODELS = {
     "mistral-small-2603", "mistral-small-latest",
     "mistral-medium-3-5", "mistral-medium-3", "mistral-medium-latest",
@@ -40,7 +40,7 @@ PROMPT = PROMPTS[DEFAULT_PROMPT_VERSION]
 
 
 def resolve_reasoning_effort(model, requested="auto"):
-    """Resolve local CLI modes and reject unsupported known-model combinations."""
+    """Choose a reasoning setting supported by the selected model."""
     if requested == "omit":
         return None
     if requested == "auto":
@@ -85,12 +85,17 @@ def extract_answer(content):
         raise ValueError("Unsupported response content format; expected text or a chunk list")
     answer_parts = []
     for chunk in content:
-        kind = chunk.get("type") if isinstance(chunk, dict) else getattr(chunk, "type", None)
+        # The API client can return chunks as dictionaries or objects.
+        if isinstance(chunk, dict):
+            kind = chunk.get("type")
+            text = chunk.get("text")
+        else:
+            kind = getattr(chunk, "type", None)
+            text = getattr(chunk, "text", None)
         if kind == "thinking":
             continue
         if kind != "text":
             raise ValueError("Unsupported response chunk type; expected text or thinking")
-        text = chunk.get("text") if isinstance(chunk, dict) else getattr(chunk, "text", None)
         if not isinstance(text, str):
             raise ValueError("A final-answer text chunk must contain a string")
         answer_parts.append(text)
@@ -110,7 +115,10 @@ def resolve_prompt(version=DEFAULT_PROMPT_VERSION, prompt_file=None):
         raise SystemExit(f"Cannot read UTF-8 prompt file: {path}: {exc}") from exc
     if not text.strip():
         raise SystemExit(f"Prompt file is empty: {path}")
-    source = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+    if path.is_relative_to(ROOT):
+        source = path.relative_to(ROOT).as_posix()
+    else:
+        source = str(path)
     return "custom", text, source
 
 
@@ -121,6 +129,7 @@ def read_json(path: Path):
 
 def save_json(path: Path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Replace the old file only after the new JSON is fully written.
     temporary = path.with_name(path.name + ".tmp")
     with temporary.open("w", encoding="utf-8") as file:
         json.dump(value, file, indent=2, ensure_ascii=False)
@@ -128,9 +137,13 @@ def save_json(path: Path, value):
 
 
 def sha256(path: Path) -> str:
+    """Fingerprint a file so a resumed run uses the same dataset."""
     digest = hashlib.sha256()
     with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+        while True:
+            chunk = file.read(1024 * 1024)
+            if not chunk:
+                break
             digest.update(chunk)
     return digest.hexdigest()
 
@@ -142,12 +155,10 @@ def evaluator():
             f"Missing official evaluator: {path}\n"
             "Download it unchanged from https://github.com/hotpotqa/hotpot"
         )
-    spec = importlib.util.spec_from_file_location("hotpot_evaluator", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Unable to load official evaluator: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    # Import only when scoring is needed; preview mode needs no extra packages.
+    from tools import hotpot_evaluate_v1
+
+    return hotpot_evaluate_v1
 
 
 def load_samples(path: Path, limit: int):
@@ -158,39 +169,57 @@ def load_samples(path: Path, limit: int):
         raise ValueError(f"--limit must be between 1 and {len(samples)}")
     seen = set()
     for item in samples:
-        if not isinstance(item, dict) or not all(
-            isinstance(item.get(k), str) for k in ("_id", "question", "answer")
-        ):
+        if not isinstance(item, dict):
             raise ValueError("Each sample requires string _id/question/answer")
+        for field in ("_id", "question", "answer"):
+            if not isinstance(item.get(field), str):
+                raise ValueError("Each sample requires string _id/question/answer")
         if item["_id"] in seen:
             raise ValueError(f"Duplicate question ID: {item['_id']}")
         seen.add(item["_id"])
     return samples[:limit], len(samples)
 
 
-def summarize(records: dict, selected: list[dict]):
-    completed = [records[s["_id"]] for s in selected if s["_id"] in records]
+def summarize(records, selected):
+    """Calculate averages using only questions with saved answers."""
+    completed = []
+    for sample in selected:
+        qid = sample["_id"]
+        if qid in records:
+            completed.append(records[qid])
     if not completed:
         return {"completed": 0, "planned": len(selected), "status": "PARTIAL"}
-    n = len(completed)
+    count = len(completed)
+    status = "PARTIAL"
+    if count == len(selected):
+        status = "COMPLETE"
     metrics = {
-        "completed": n,
+        "completed": count,
         "planned": len(selected),
-        "status": "COMPLETE" if n == len(selected) else "PARTIAL",
-        "answer_f1": sum(r["f1"] for r in completed) / n,
-        "answer_em": sum(r["em"] for r in completed) / n,
-        "total_tokens_known": sum((r.get("tokens") or 0) for r in completed),
-        "avg_latency_s": sum(r["latency_s"] for r in completed) / n,
-        "empty": sum(not r["prediction"] for r in completed),
-        "truncated": sum(r.get("finish_reason") == "length" for r in completed),
+        "status": status,
+        "answer_f1": sum(record["f1"] for record in completed) / count,
+        "answer_em": sum(record["em"] for record in completed) / count,
+        "total_tokens_known": sum((record.get("tokens") or 0) for record in completed),
+        "avg_latency_s": sum(record["latency_s"] for record in completed) / count,
+        "empty": 0,
+        "truncated": 0,
     }
+    for record in completed:
+        if not record["prediction"]:
+            metrics["empty"] += 1
+        if record.get("finish_reason") == "length":
+            metrics["truncated"] += 1
+
     for kind in ("bridge", "comparison"):
-        group = [r for r in completed if r.get("type") == kind]
+        group = []
+        for record in completed:
+            if record.get("type") == kind:
+                group.append(record)
         if group:
             metrics[kind] = {
                 "n": len(group),
-                "f1": sum(r["f1"] for r in group) / len(group),
-                "em": sum(r["em"] for r in group) / len(group),
+                "f1": sum(record["f1"] for record in group) / len(group),
+                "em": sum(record["em"] for record in group) / len(group),
             }
     return metrics
 
@@ -214,6 +243,7 @@ def offline_review(path: Path):
 
 
 def run(args):
+    # 1. Read the settings and questions. Preview stops before any API call.
     reasoning_effort = resolve_reasoning_effort(args.model, args.reasoning_effort)
     prompt_version, prompt, prompt_source = resolve_prompt(args.prompt_version, args.prompt_file)
     data_path = (ROOT / args.data).resolve()
@@ -225,7 +255,10 @@ def run(args):
     print(f"Loaded {size} questions; selected first {len(selected)} in original order")
     print(f"First: {selected[0]['question']}")
     print(f"Model: {args.model}")
-    print(f"Reasoning effort: {reasoning_effort if reasoning_effort is not None else 'parameter omitted'}")
+    if reasoning_effort is None:
+        print("Reasoning effort: parameter omitted")
+    else:
+        print(f"Reasoning effort: {reasoning_effort}")
     print(f"Max output tokens: {args.max_tokens}")
     if reasoning_effort not in (None, "none") and args.max_tokens == 128:
         print("Reasoning also uses output tokens; the 128-token budget may leave no final answer. "
@@ -236,7 +269,8 @@ def run(args):
         print("Preview only. Add --execute to call the paid Mistral API.")
         return
 
-    module = evaluator()
+    # 2. Load the API client and keep a record of this experiment's settings.
+    scorer = evaluator()
     try:
         from dotenv import load_dotenv
         from openai import OpenAI
@@ -249,7 +283,7 @@ def run(args):
 
     destination = ROOT / "results" / args.run_id
     config_path = destination / "config.json"
-    cfg = {
+    config = {
         "method": "direct",
         "provider": "mistral",
         "base_url": API_BASE_URL,
@@ -273,20 +307,26 @@ def run(args):
         present_metadata = prompt_metadata.intersection(stored)
         if present_metadata and present_metadata != prompt_metadata:
             raise SystemExit("Existing run has incomplete prompt metadata. Choose a new --run-id.")
-        comparable = {key: value for key, value in cfg.items()
-                      if key not in prompt_metadata or key in stored}
+        comparable = {}
+        for name, value in config.items():
+            if name in prompt_metadata and name not in stored:
+                continue
+            comparable[name] = value
         if stored != comparable:
             raise SystemExit("Existing run has different configuration. Choose a new --run-id.")
     else:
         if destination.exists() and any(destination.iterdir()):
             raise SystemExit("Run directory is not empty. Choose another --run-id.")
-        save_json(config_path, cfg)
+        save_json(config_path, config)
     records_path = destination / "records.json"
-    records = read_json(records_path) if records_path.exists() else {}
+    records = {}
+    if records_path.exists():
+        records = read_json(records_path)
     request_options = {}
     if reasoning_effort is not None:
         request_options["extra_body"] = {"reasoning_effort": reasoning_effort}
     client = OpenAI(api_key=key, base_url=API_BASE_URL, timeout=120, max_retries=4)
+    # 3. Ask each unfinished question, score the answer, and save progress.
     run_failed = False
     for index, sample in enumerate(selected, 1):
         qid = sample["_id"]
@@ -314,8 +354,11 @@ def run(args):
             else:
                 print("No answers were completed. Fix the error and rerun with the same --run-id.")
             break
-        f1, _, _ = module.f1_score(prediction, sample["answer"])
-        em = int(module.exact_match_score(prediction, sample["answer"]))
+        f1 = scorer.f1_score(prediction, sample["answer"])[0]
+        em = int(scorer.exact_match_score(prediction, sample["answer"]))
+        tokens = None
+        if response.usage:
+            tokens = response.usage.total_tokens
         records[qid] = {
             "question": sample["question"],
             "gold": sample["answer"],
@@ -323,7 +366,7 @@ def run(args):
             "type": sample.get("type"),
             "f1": f1,
             "em": em,
-            "tokens": response.usage.total_tokens if response.usage else None,
+            "tokens": tokens,
             "latency_s": round(time.perf_counter() - start, 4),
             "finish_reason": response.choices[0].finish_reason,
             "model_returned": response.model,
@@ -332,12 +375,13 @@ def run(args):
         save_json(records_path, records)
         print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction[:80]}")
 
-    # Answer predictions are official-format. We are NOT predicting support facts.
-    # Empty sp values mean the official SP/Joint metrics are inapplicable to this baseline.
-    predictions = {
-        "answer": {qid: records[qid]["prediction"] for qid in cfg["question_ids"] if qid in records},
-        "sp": {qid: [] for qid in cfg["question_ids"] if qid in records},
-    }
+    # 4. Save official-format predictions and the overall answer scores.
+    # This baseline predicts answers only, so supporting-fact scores do not apply.
+    predictions = {"answer": {}, "sp": {}}
+    for qid in config["question_ids"]:
+        if qid in records:
+            predictions["answer"][qid] = records[qid]["prediction"]
+            predictions["sp"][qid] = []
     save_json(destination / "predictions.json", predictions)
     metrics = summarize(records, selected)
     save_json(destination / "metrics.json", metrics)

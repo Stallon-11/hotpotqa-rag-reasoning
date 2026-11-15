@@ -1,10 +1,21 @@
 ### Mistral API baseline
 
-`baseline_mistral_api.py` is a complete copy of the original baseline adapted for
-Mistral. It keeps the same prompts, question selection, answer scoring, output
+`baseline_mistral_api.py` adapts the original baseline for Mistral. It keeps the
+same prompts, question selection, answer scoring, output
 files, preview mode, and resume checks. The original DeepSeek entry point remains
 `baseline_local.py`. Historical DeepSeek results remain on `develop-baseline`;
-this branch starts with an empty `results/` directory for new Mistral experiments.
+this branch contains existing Mistral experiments in `results/`.
+
+The program reads the questions and settings, then previews them. With `--execute`,
+it checks the saved configuration, requests each missing answer, scores it with
+the official EM/F1 evaluator, and saves the results. Configuration checks prevent
+different experiments from being mixed. Saving after each answer lets an
+interrupted run continue without requesting completed answers again.
+
+The separate `tests/` unit tests are not needed to run the baseline and have been
+removed. The experiment data, saved results, and official evaluator
+(`tools/hotpot_evaluate_v1.py`) are retained: EM/F1 evaluation is part of the
+experiment itself.
 
 The Mistral version uses the existing `openai` client with
 `https://api.mistral.ai/v1`, reads `MISTRAL_API_KEY` from the project-root `.env`,
@@ -128,11 +139,8 @@ The API key is never saved in result configuration.
 
 The same `minV1`, `midV1`, `longV1`, `--prompt`, and `--prompt-file` options described
 below apply to both entry points. To change prompt versions, also choose a new
-run ID. Offline tests cover both providers and make no real API requests:
-
-```cmd
-python -B -m unittest discover -s tests -v
-```
+run ID. Use the `--list-prompts` and five-question preview commands above to check
+the prompt and data selection without making API requests.
 
 ### Original DeepSeek baseline
 
@@ -226,13 +234,14 @@ Prompt experiments should use the fixed Training subset. Keep the model, selecte
 questions and generation settings matched; choose the final configuration before
 evaluating the complete Fullwiki Dev. No prompt is guaranteed to improve the score.
 
-### Offline prompt tests
+### Check the setup without API calls
 
 ```bash
-python -B -m unittest discover -s tests -v
+python baseline_local.py --list-prompts
+python baseline_local.py --data data/splits/local_train_hard_200_seed2026.json --limit 5 --prompt-version minV1
 ```
 
-These use mocks and temporary files, require no valid API key, and send no real
-API requests.
+These commands require no API key. The preview checks the data and selected
+settings; it does not verify a live API response or calculate experiment scores.
 
 v0.0002
