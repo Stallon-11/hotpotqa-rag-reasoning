@@ -1,0 +1,24 @@
+{
+  "completed": 200,
+  "planned": 200,
+  "status": "COMPLETE",
+  "answer_f1": 0.48148176904794554,
+  "answer_em": 0.36,
+  "total_tokens_known": 82636,
+  "avg_latency_s": 1.171195,
+  "empty": 0,
+  "truncated": 0,
+  "parse_errors": 0,
+  "reasoning_warnings": 8,
+  "parser_version": "steps_final_v3",
+  "bridge": {
+    "n": 162,
+    "f1": 0.41099507589159007,
+    "em": 0.2716049382716049
+  },
+  "comparison": {
+    "n": 38,
+    "f1": 0.7819776714513557,
+    "em": 0.7368421052631579
+  }
+}

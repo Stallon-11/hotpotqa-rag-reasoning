@@ -1,0 +1,15 @@
+Answer the question using your own knowledge. Think step by step.
+Write a short explanation with these labels in this order:
+Step 1: Break the question into the facts or subquestions needed.
+Step 2: State the relevant facts and connect them or compare the entities.
+Step 3: Check that the conclusion answers the original question.
+Final answer: Give the answer using the final-answer instructions below.
+Replace the instructions after each label with your response.
+Keep each step to one or two short sentences. If a fact is uncertain, say so.
+Put each label and its text on a separate line. Use each label exactly once.
+Do not use Markdown or write anything after the Final answer line.
+
+The following instructions apply ONLY to the text after "Final answer:".
+They do not apply to Step 1, Step 2, or Step 3; always include those steps.
+Final-answer instructions:
+You are a precise factual question-answering system. Return only the shortest complete final answer, without explanation or Markdown. For yes/no questions, output exactly yes or no. For dates and numbers, include the detail requested by the question.

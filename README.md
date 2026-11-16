@@ -1,4 +1,10 @@
- ## 1. First-time Setup
+# How to Run
+
+Open the VS Code terminal in the project folder and select **Command Prompt (CMD)**.
+
+The prompt asks for `Step 1`, `Step 2`, `Step 3`, and `Final answer`; no `reasoning_effort` parameter is sent.
+
+## 1. First-time Setup
 
 ```cmd
 python -m venv .venv
@@ -19,12 +25,13 @@ When you reopen the terminal, run `.venv\Scripts\activate.bat` before using the 
 The 200 training samples are already included. This command runs all 200 questions and **makes paid API calls**:
 
 ```cmd
-python baseline_mistral_api.py ^
+python baseline_reasoning.py ^
   --model mistral-small-latest ^
   --data data/splits/local_train_hard_200_seed2026.json ^
   --limit 200 ^
-  --prompt-version minV1 ^
-  --run-id small_minV1_200_run1 --execute
+  --prompt-version cotV1 ^
+  --max-tokens 1024 ^
+  --run-id small_cotV1_200_run1 --execute
 ```
 
 To preview without calling the API, remove `--execute` from the end of the command.
@@ -36,24 +43,46 @@ Edit these arguments in the command above:
 | Argument | Options |
 | --- | --- |
 | `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1`, `midV1`, or `longV1` |
+| `--prompt-version` | `cotV1` (default) |
 | `--limit` | Try `5` questions first, then use `200` for the full run |
+| `--max-tokens` | Output token limit; default `1024` |
 | `--data` | Path to the JSON dataset file |
-| `--run-id` | An experiment name, such as `ministral_midV1_200_run1` |
+| `--run-id` | An experiment name, such as `ministral_cotV1_200_run1` |
 
 **Use a new `--run-id` whenever you change the model, prompt, question count, or other experiment settings.**
 
 To view the prompts:
 
 ```cmd
-python baseline_mistral_api.py --list-prompts
+python baseline_reasoning.py --list-prompts
 ```
+
+When comparing results, align the model, data, question count, output budget, and API settings. The original baseline uses `128` tokens and sets a reasoning option by default; this script uses `1024` tokens and omits that option.
 
 ## 4. View Results and Resume
 
 Results are saved in `results/<run-id>/`:
 
-- `metrics.json`: EM/F1 scores and the completed question count. A `status` of `COMPLETE` means all questions are finished.
-- `records.json`: The model answer, reference answer, and scores for each question.
+- `metrics.json`: EM/F1 scores, completed question count, `parse_errors`, and `reasoning_warnings`. A `status` of `COMPLETE` means all questions were processed.
+- `records.json`: Each question's reasoning, raw response, final answer, parsing error, reasoning warning, reference answer, and scores.
+- `predictions.json`: Final answers in the official evaluation format.
+
+Only the final answer is scored. It may follow `Final answer:` on the same line or on the next nonempty line. Repeated, missing, or out-of-order steps are recorded as `reasoning_warning`; they do not discard a clear final answer.
+
+Missing, ambiguous, or truncated final answers are saved as empty predictions and score zero. The run continues with the next question. Results record `parser_version`; saved results from older versions must be rescored offline before resuming.
 
 If a run is interrupted, fix the error and run the exact same command again. The script will continue with the unfinished questions.
+
+## 5. Generate Bar Graphs
+
+```cmd
+python -m pip install matplotlib
+python plot_results.py
+```
+
+The script reads saved results without API calls and saves two images in `plots/`:
+
+- `reasoning_comparison.png`: Mistral Small with and without prompted reasoning, using the same completed questions within each prompt.
+- `all_results.png`: All nine selected experiments, with completed question counts and partial runs marked.
+
+To compare different runs, change the directory names in `RUNS` at the top of `plot_results.py`. Run the script again to refresh the graphs.
