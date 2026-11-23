@@ -1,0 +1,20 @@
+1. Dataset
+2. Notebooks
+3. src
+    1. __init__.py
+    2. config.py
+    3. data_loader.py
+    4. retriever.py
+    5. reasoner.py
+
+4. Scripts
+    1. evaluate.py
+    2. run_pipeline.py
+
+5. outputs
+    1. predicitions.json
+
+6. requirements.txt
+7. README.md
+8. .env
+9. 
