@@ -13,3 +13,9 @@ class PathConfig:
     dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_v1.json"
     predictions_file: Path = ROOT_DIRECTORY / "outputs" / "dev_predictions.json"
 
+@dataclass
+class VectorDBConfig:
+    db_path: Path = ROOT_DIRECTORY / "chroma_db"
+    collection_name: str = "hotpot_wiki"
+    embedding_model: str = "all-MiniLM-L6-v2"
+    batch_size: int = 500
