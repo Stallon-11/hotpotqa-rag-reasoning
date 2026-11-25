@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+DEFAULT_MAX_TOKENS = 1024
 PROMPTS = {
     "minV1": "answers questions",
     "midV1": (
@@ -156,6 +157,13 @@ def run(args):
     except ValueError as exc:
         raise SystemExit("--data must be inside the project directory for portable run config") from exc
     selected, size = load_samples(data_path, args.limit)
+    destination = ROOT / "results" / args.run_id
+    config_path = destination / "config.json"
+    stored = read_json(config_path) if config_path.exists() else None
+    max_tokens = args.max_tokens
+    if max_tokens is None:
+        max_tokens = stored["max_tokens"] if stored is not None else DEFAULT_MAX_TOKENS
+    print(f"Max output tokens: {max_tokens}")
     print(f"Loaded {size} questions; selected first {len(selected)} in original order")
     print(f"First: {selected[0]['question']}")
     print("Mode: Direct LLM — question only (no context or gold answer)")
@@ -175,8 +183,6 @@ def run(args):
     if not key:
         raise SystemExit("Set DEEPSEEK_API_KEY in .env (do not commit this file)")
 
-    destination = ROOT / "results" / args.run_id
-    config_path = destination / "config.json"
     cfg = {
         "method": "direct",
         "model": args.model,
@@ -186,13 +192,12 @@ def run(args):
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "thinking": "disabled",
         "temperature": 0,
-        "max_tokens": 128,
+        "max_tokens": max_tokens,
         "dataset": relative_data_path,
         "dataset_sha256": sha256(data_path),
         "question_ids": [sample["_id"] for sample in selected],
     }
-    if config_path.exists():
-        stored = read_json(config_path)
+    if stored is not None:
         # Old runs already stored the exact prompt text. Allow their missing
         # metadata without changing the old file or weakening the text check.
         prompt_metadata = {"prompt_version", "prompt_source", "prompt_sha256"}
@@ -220,7 +225,7 @@ def run(args):
                     {"role": "user", "content": sample["question"]},
                 ],
                 temperature=0,
-                max_tokens=128,
+                max_tokens=max_tokens,
                 extra_body={"thinking": {"type": "disabled"}},
             )
         except Exception as exc:
@@ -244,7 +249,9 @@ def run(args):
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         }
         save_json(records_path, records)
-        print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction[:80]}")
+        print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction}")
+        if records[qid]["finish_reason"] == "length":
+            print(f"[Truncated] Output reached the {max_tokens}-token limit.")
 
     # Answer predictions are official-format. We are NOT predicting support facts.
     # Empty sp values mean the official SP/Joint metrics are inapplicable to this baseline.
@@ -265,6 +272,8 @@ def main(argv=None):
     parser.add_argument("--data", default="data/splits/local_train_200.json")
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--model", default="deepseek-flash")
+    parser.add_argument("--max-tokens", type=int,
+                        help=f"Output token limit for new runs (default: {DEFAULT_MAX_TOKENS}); resumes use the saved limit")
     parser.add_argument("--run-id", default="direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call DeepSeek API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")
@@ -275,6 +284,8 @@ def main(argv=None):
                                 help="Custom UTF-8 system prompt; relative paths use the project root")
     parser.add_argument("--list-prompts", action="store_true", help="Print built-in prompts and exit without API/data access")
     args = parser.parse_args(argv)
+    if args.max_tokens is not None and args.max_tokens < 1:
+        parser.error("--max-tokens must be positive")
     if args.list_prompts:
         for version, text in PROMPTS.items():
             label = " (default)" if version == DEFAULT_PROMPT_VERSION else ""

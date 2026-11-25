@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+DEFAULT_MAX_TOKENS = 1024
 API_BASE_URL = "https://api.mistral.ai/v1"
 # Change this default or pass --model on the command line.
 DEFAULT_MODEL = "mistral-small-latest"
@@ -252,6 +253,13 @@ def run(args):
     except ValueError as exc:
         raise SystemExit("--data must be inside the project directory for portable run config") from exc
     selected, size = load_samples(data_path, args.limit)
+    destination = ROOT / "results" / args.run_id
+    config_path = destination / "config.json"
+    stored = read_json(config_path) if config_path.exists() else None
+    max_tokens = args.max_tokens
+    if max_tokens is None:
+        max_tokens = stored["max_tokens"] if stored is not None else DEFAULT_MAX_TOKENS
+    print(f"Max output tokens: {max_tokens}")
     print(f"Loaded {size} questions; selected first {len(selected)} in original order")
     print(f"First: {selected[0]['question']}")
     print(f"Model: {args.model}")
@@ -259,9 +267,8 @@ def run(args):
         print("Reasoning effort: parameter omitted")
     else:
         print(f"Reasoning effort: {reasoning_effort}")
-    print(f"Max output tokens: {args.max_tokens}")
-    if reasoning_effort not in (None, "none") and args.max_tokens == 128:
-        print("Reasoning also uses output tokens; the 128-token budget may leave no final answer. "
+    if reasoning_effort not in (None, "none") and max_tokens == 1024:
+        print("Reasoning also uses output tokens; the 1024-token budget may leave no final answer. "
               "Set --max-tokens explicitly and use the same budget for both compared runs.")
     print("Mode: Direct LLM — question only (no context or gold answer)")
     print(f"Prompt version: {prompt_version} ({prompt_source})\n{prompt}")
@@ -281,8 +288,6 @@ def run(args):
     if not key:
         raise SystemExit("Set MISTRAL_API_KEY in .env (do not commit this file)")
 
-    destination = ROOT / "results" / args.run_id
-    config_path = destination / "config.json"
     config = {
         "method": "direct",
         "provider": "mistral",
@@ -294,13 +299,12 @@ def run(args):
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "reasoning_effort": reasoning_effort,
         "temperature": 0,
-        "max_tokens": args.max_tokens,
+        "max_tokens": max_tokens,
         "dataset": relative_data_path,
         "dataset_sha256": sha256(data_path),
         "question_ids": [sample["_id"] for sample in selected],
     }
-    if config_path.exists():
-        stored = read_json(config_path)
+    if stored is not None:
         # Old runs already stored the exact prompt text. Allow their missing
         # metadata without changing the old file or weakening the text check.
         prompt_metadata = {"prompt_version", "prompt_source", "prompt_sha256"}
@@ -341,7 +345,7 @@ def run(args):
                     {"role": "user", "content": sample["question"]},
                 ],
                 temperature=0,
-                max_tokens=args.max_tokens,
+                max_tokens=max_tokens,
                 **request_options,
             )
             prediction = extract_answer(response.choices[0].message.content)
@@ -373,7 +377,9 @@ def run(args):
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         }
         save_json(records_path, records)
-        print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction[:80]}")
+        print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction}")
+        if records[qid]["finish_reason"] == "length":
+            print(f"[Truncated] Output reached the {max_tokens}-token limit.")
 
     # 4. Save official-format predictions and the overall answer scores.
     # This baseline predicts answers only, so supporting-fact scores do not apply.
@@ -400,8 +406,8 @@ def main(argv=None):
     parser.add_argument("--reasoning-effort", "--reasoning_effort",
                         choices=("auto", "omit", "none", "low", "medium", "high"), default="auto",
                         help="Reasoning setting: auto selects a model-compatible default; omit sends no parameter")
-    parser.add_argument("--max-tokens", type=positive_int, default=128,
-                        help="Output token budget (default: 128); use the same budget for compared runs")
+    parser.add_argument("--max-tokens", type=positive_int,
+                        help=f"Output token limit for new runs (default: {DEFAULT_MAX_TOKENS}); resumes use the saved limit")
     parser.add_argument("--run-id", default="mistral_direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call the paid Mistral API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")

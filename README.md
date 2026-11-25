@@ -39,6 +39,7 @@ Edit these arguments in the command above:
 | --- | --- |
 | `--model` | `mistral-small-latest` or `ministral-14b-2512` |
 | `--prompt-version` | `minV1`, `midV1`, or `longV1` |
+| `--max-tokens` | Output token limit per answer. New runs default to 1024. Resume uses the limit saved in the run. |
 | `--limit` | Try `5` questions first, then use `200` for the full run |
 | `--data` | Path to the JSON dataset file |
 | `--run-id` | An experiment name, such as `ministral_midV1_200_run1` |
@@ -57,5 +58,7 @@ Results are saved in `results/<run-id>/`:
 
 - `metrics.json`: EM/F1 scores and the completed question count. A `status` of `COMPLETE` means all questions are finished.
 - `records.json`: The model answer, reference answer, and scores for each question.
+
+The terminal displays the full returned answer. A `[Truncated]` line means the API stopped at the length limit. The `truncated` count in `metrics.json` records these cases. Use the same token limit when comparing prompts, and a new run ID to try a larger limit.
 
 If a run is interrupted, fix the error and run the exact same command again. The script will continue with the unfinished questions.
