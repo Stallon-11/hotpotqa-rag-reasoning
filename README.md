@@ -57,8 +57,6 @@ To view the prompts:
 python baseline_reasoning.py --list-prompts
 ```
 
-When comparing results, align the model, data, question count, output budget, and API settings. The original baseline uses `128` tokens and sets a reasoning option by default; this script uses `1024` tokens and omits that option.
-
 ## 4. View Results and Resume
 
 Results are saved in `results/<run-id>/`:

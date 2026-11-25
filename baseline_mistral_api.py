@@ -260,8 +260,8 @@ def run(args):
     else:
         print(f"Reasoning effort: {reasoning_effort}")
     print(f"Max output tokens: {args.max_tokens}")
-    if reasoning_effort not in (None, "none") and args.max_tokens == 128:
-        print("Reasoning also uses output tokens; the 128-token budget may leave no final answer. "
+    if reasoning_effort not in (None, "none") and args.max_tokens == 1024:
+        print("Reasoning also uses output tokens; the 1024-token budget may leave no final answer. "
               "Set --max-tokens explicitly and use the same budget for both compared runs.")
     print("Mode: Direct LLM — question only (no context or gold answer)")
     print(f"Prompt version: {prompt_version} ({prompt_source})\n{prompt}")
@@ -400,8 +400,8 @@ def main(argv=None):
     parser.add_argument("--reasoning-effort", "--reasoning_effort",
                         choices=("auto", "omit", "none", "low", "medium", "high"), default="auto",
                         help="Reasoning setting: auto selects a model-compatible default; omit sends no parameter")
-    parser.add_argument("--max-tokens", type=positive_int, default=128,
-                        help="Output token budget (default: 128); use the same budget for compared runs")
+    parser.add_argument("--max-tokens", type=positive_int, default=1024,
+                        help="Output token budget (default: 1024); use the same budget for compared runs")
     parser.add_argument("--run-id", default="mistral_direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call the paid Mistral API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")
