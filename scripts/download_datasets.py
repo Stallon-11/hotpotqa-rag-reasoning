@@ -1,36 +1,28 @@
+import json
+from typing import Any, List
 from pathlib import Path
-import urllib.error
-import urllib.request
+from datasets import load_dataset
+from src.config import PathConfig
 
 
-def initialise_dataset_folder() -> Path:
-    root_folder_path = Path(__file__).resolve().parent.parent
-    dataset_dir = root_folder_path / "datasets"
-    dataset_dir.mkdir(parents=True, exist_ok=True)
-    return dataset_dir
+def save_dataset(dataset: List[Any], file_path: Path) -> None:
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(dataset, f, indent=2)
+    print(f"SAVED DATASET TO {file_path.resolve()}")
 
 
-def download_file(url: str, file_name: str, output_dir: Path) -> None:
-    file_path = output_dir / file_name
+def main() -> None:
+    config_path = PathConfig() 
+    ds = load_dataset("hotpotqa/hotpot_qa", "fullwiki")
 
-    try:
-        urllib.request.urlretrieve(url, str(file_path))
-        print(f"[SUCCESS] | {file_name} downloaded.")
-    except (urllib.error.URLError, OSError) as exc:
-        print(f"[FAILED]  | {file_name} didn't download: {exc}")
+    config_path.dataset_directory.mkdir(parents=True, exist_ok=True)
+
+    train_dataset = [dict(row) for row in ds["train"].select(range(500))]
+    save_dataset(dataset=train_dataset, file_path=config_path.train_file)
+
+    dev_full_dataset = [dict(row) for row in ds["validation"]]
+    save_dataset(dataset=dev_full_dataset, file_path=config_path.huggingface_dev_file)
 
 
 if __name__ == "__main__":
-    dataset_files = {
-        "hotpot_dev_fullwiki_v1.json": "http://curtis.ml.cmu.edu/datasets/hotpot/hotpot_dev_fullwiki_v1.json",
-        "sample_dev_pred.json": "https://curtis.ml.cmu.edu/datasets/hotpot/sample_dev_pred.json",
-    }
-
-    dataset_dir = initialise_dataset_folder()
-
-    for filename, file_url in dataset_files.items():
-        download_file(
-            file_name=filename,
-            url=file_url,
-            output_dir=dataset_dir,
-        )
+    main()
