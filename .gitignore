@@ -7,7 +7,7 @@ __pycache__/
 *.so
 
 # chromadb
-chromadb/
+chroma_db/
 
 # Distribution / packaging
 .Python
