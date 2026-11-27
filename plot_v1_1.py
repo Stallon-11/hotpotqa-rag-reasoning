@@ -1,3 +1,5 @@
+"""Compare Baseline V1.1 and Reasoning V1.1 on the same HotpotQA questions."""
+
 import json
 from pathlib import Path
 
@@ -14,61 +16,60 @@ def read_json(path):
         return json.load(file)
 
 
-def mean_f1(records, question_ids):
-    scores = [records[qid]["f1"] for qid in question_ids]
-    return 100 * sum(scores) / len(scores)
+def average(records, ids, metric):
+    return 100 * sum(records[qid][metric] for qid in ids) / len(ids)
 
 
-all_f1 = []
-all_em = []
-direct_f1 = []
-reasoning_f1 = []
-pair_labels = []
+baseline_f1, reasoning_f1 = [], []
+baseline_em, reasoning_em = [], []
+labels = []
 
 for prompt in prompts:
-    run = results / f"mistral_reasoning_{prompt}V1.1_hard200_run1"
-    baseline = results / f"mistral_{prompt}V1_hard200_run1"
+    baseline_dir = results / f"mistral_{prompt}V1.1_hard200_run1"
+    reasoning_dir = results / f"mistral_reasoning_{prompt}V1.1_hard200_run1"
+    baseline = read_json(baseline_dir / "records.json")
+    reasoning = read_json(reasoning_dir / "records.json")
 
-    # Read the scores for all 200 questions.
-    metrics = read_json(run / "metrics.json")
-    all_f1.append(100 * metrics["answer_f1"])
-    all_em.append(100 * metrics["answer_em"])
+    # Some baseline runs stopped early. Use the same questions for both scores.
+    shared = [qid for qid in baseline if qid in reasoning]
+    if not shared:
+        raise ValueError(f"No shared questions for {prompt}")
+    for qid in shared:
+        for key in ("question", "gold"):
+            if baseline[qid][key] != reasoning[qid][key]:
+                raise ValueError(f"Different {key} for {qid}")
 
-    # Some baseline runs stopped early. Compare only the same questions.
-    direct = read_json(baseline / "records.json")
-    reasoning = read_json(run / "records.json")
-    shared_ids = [qid for qid in direct if qid in reasoning]
-    direct_f1.append(mean_f1(direct, shared_ids))
-    reasoning_f1.append(mean_f1(reasoning, shared_ids))
-    pair_labels.append(f"{prompt}\n{len(shared_ids)} questions")
-
-
-def add_bars(ax, labels, values, offset, color, name):
-    positions = [i + offset for i in range(len(labels))]
-    bars = ax.bar(positions, values, width=0.36, color=color, label=name)
-    ax.bar_label(bars, fmt="%.2f", padding=3, fontsize=9)
-    ax.set_xticks(range(len(labels)), labels)
+    baseline_f1.append(average(baseline, shared, "f1"))
+    reasoning_f1.append(average(reasoning, shared, "f1"))
+    baseline_em.append(average(baseline, shared, "em"))
+    reasoning_em.append(average(reasoning, shared, "em"))
+    labels.append(f"{prompt}\n{len(shared)} questions")
 
 
-fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.6), layout="constrained")
-fig.suptitle("HotpotQA V1.1 results", fontsize=18, fontweight="bold")
-
-left.set_title("All 200 questions")
-left.set_ylabel("Score (%)")
-add_bars(left, prompts, all_f1, -0.2, "#00796B", "Answer F1")
-add_bars(left, prompts, all_em, 0.2, "#526F98", "Exact match")
-
-right.set_title("Same questions in both runs")
-right.set_ylabel("Answer F1 (%)")
-add_bars(right, pair_labels, direct_f1, -0.2, "#526F98", "Direct V1")
-add_bars(right, pair_labels, reasoning_f1, 0.2, "#00796B", "Reasoning V1.1")
-
-for ax in (left, right):
-    ax.set_ylim(0, 60)
+def plot_scores(ax, title, baseline_scores, reasoning_scores):
+    x = range(len(labels))
+    left = ax.bar([i - 0.2 for i in x], baseline_scores, width=0.38,
+                  color="#526F98", label="Baseline V1.1")
+    right = ax.bar([i + 0.2 for i in x], reasoning_scores, width=0.38,
+                   color="#00796B", label="Reasoning V1.1")
+    ax.bar_label(left, fmt="%.2f", padding=3, fontsize=9)
+    ax.bar_label(right, fmt="%.2f", padding=3, fontsize=9)
+    ax.set_xticks(x, labels)
+    ax.set_title(title)
+    ax.set_ylabel("Score (%)")
     ax.set_axisbelow(True)
     ax.grid(axis="y", alpha=0.2)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(loc="upper left", ncols=2, frameon=False)
+
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True)
+fig.suptitle("HotpotQA V1.1: Baseline vs. Reasoning", fontsize=17, fontweight="bold")
+plot_scores(left, "Answer F1", baseline_f1, reasoning_f1)
+plot_scores(right, "Exact match", baseline_em, reasoning_em)
+left.set_ylim(0, max(baseline_f1 + reasoning_f1 + baseline_em + reasoning_em) + 8)
+fig.legend(*left.get_legend_handles_labels(), loc="upper center",
+           bbox_to_anchor=(0.5, 0.91), ncols=2, frameon=False)
+fig.tight_layout(rect=(0, 0, 1, 0.85))
 
 output = project / "plots" / "v1_1_results.png"
 output.parent.mkdir(exist_ok=True)
