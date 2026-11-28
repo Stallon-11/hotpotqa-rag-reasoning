@@ -9,6 +9,7 @@ def create_batches(data: List[Dict[str, Any]], batch_size: int) -> List[List[Dic
             {
                 "id": dp.get("_id") or dp["id"],
                 "question": dp["question"],
+                "context":dp["context"]
             }
             for dp in batch
         ]
