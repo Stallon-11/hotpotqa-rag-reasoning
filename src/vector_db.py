@@ -1,12 +1,12 @@
 import chromadb
+from chromadb import Collection
 from chromadb.utils import embedding_functions
-
 from typing import Any
 
 from src.config import VectorDBConfig
 
 
-def get_vector_collection(config: VectorDBConfig):
+def get_vector_collection(config: VectorDBConfig) -> Collection:
     """_summary_
 
     Args:
