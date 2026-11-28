@@ -2,3 +2,8 @@ chromadb
 datasets
 sentence-transformers
 huggingface_hub
+toons
+torch>=2.1.0
+transformers>=4.50.0
+accelerate>=0.26.0
+mistral-common>=1.5.0
