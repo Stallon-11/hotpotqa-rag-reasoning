@@ -17,6 +17,9 @@ class PathConfig:
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
 
+    mistral_3_3b_directory: str = "/kaggle/input/datasets/stallonfernandes/mistral-3-3b"
+    
+
 @dataclass
 class VectorDBConfig:
     db_path: Path = ROOT_DIRECTORY / "chroma_db"
