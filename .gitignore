@@ -9,6 +9,9 @@ __pycache__/
 # chromadb
 chroma_db/
 
+# local llm
+Ministral-3-3B-Base-2512/
+
 # Distribution / packaging
 .Python
 build/
