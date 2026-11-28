@@ -6,7 +6,7 @@
 """
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Tuple
-from src.systems.functions import split_batch
+from src.functions import split_batch
 from src.mistral_3_3b import query_model
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
