@@ -1,7 +1,9 @@
 import json
+import argparse
 from src.checkpoints import create_batches
 from src.classes.metadata import MetaData
 from src.config import PathConfig, PipelineConfig
+from src.mistral_3_3b import get_gpu_workers, query_model
 
 
 def run_rag_for_item(item: dict) -> dict:
@@ -39,4 +41,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="HotpotQA Pipeline")
+    parser.add_argument(
+        ""
+    )
+
+
     main()
