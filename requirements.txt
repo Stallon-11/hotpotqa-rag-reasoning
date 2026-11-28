@@ -1,3 +1,4 @@
 chromadb
 datasets
 sentence-transformers
+huggingface_hub
