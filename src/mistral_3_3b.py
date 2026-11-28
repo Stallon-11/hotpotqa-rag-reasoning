@@ -1,6 +1,7 @@
 import os
 import torch
 # from src.config import 
+from typing import Tuple
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
 # MISTRAL_3_3B_DIRECTORY = "/kaggle/input/datasets/stallonfernandes/mistral-3-3b"
