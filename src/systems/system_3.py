@@ -8,10 +8,12 @@
 
 """
 
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from itertools import repeat
 from typing import Any, Dict, List, Tuple
 
+import torch
 import toons
 from chromadb import Collection
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
@@ -21,6 +23,7 @@ from src.mistral_3_3b import query_model
 from src.vector_db import search_passages
 
 GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
+_DB_LOCK = threading.Lock()
 
 
 def _process_mini_batch(
@@ -29,13 +32,17 @@ def _process_mini_batch(
     vectordb_collection: Collection,
 ) -> List[Dict[str, Any]]:
     tokenizer, model = gpu_worker
+    if model.device.type == "cuda":
+        torch.cuda.set_device(model.device)
     results: List[Dict[str, Any]] = []
 
     for item in mini_batch:
         qid = item.get("_id") or item["id"]
         question = item["question"]
 
-        passages = search_passages(vectordb_collection, question) or []
+        with _DB_LOCK:
+            passages = search_passages(vectordb_collection, question) or []
+
         cleaned_passages = [
             {
                 "title": p.get("title", ""),
@@ -92,11 +99,9 @@ def run_system_3(
             )
         )
 
-    joined_output: List[Dict[str, Any]] = [
+    return [
         record
         for worker_list in worker_outputs
         if worker_list is not None
         for record in worker_list
     ]
-
-    return joined_output
