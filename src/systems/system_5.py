@@ -60,7 +60,6 @@ def make_query(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        question=question,
     ).strip()
 
     line = next((l.strip() for l in out.splitlines() if l.strip()), "")
@@ -88,7 +87,6 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        question=question,
     ).strip()
 
     if not ans:
@@ -151,7 +149,7 @@ def run_mini_batch(
     return out_rows
 
 
-def run_system_5(
+def run_system_4(
     batch: List[Dict[str, Any]],
     gpu_workers: List[GpuWorker],
     vectordb_collection: Collection,

@@ -30,7 +30,6 @@ def _process_mini_batch(mini_batch: List[Dict[str, Any]], gpu_worker: Tuple[Auto
             tokenizer=tokenizer,
             prompt=prompt,
             model=model,
-            question=question
         )
 
         result = {

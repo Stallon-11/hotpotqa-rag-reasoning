@@ -60,7 +60,6 @@ def make_query(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        question=question,
     ).strip()
 
     line = next((l.strip() for l in out.splitlines() if l.strip()), "")
@@ -88,7 +87,6 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        question=question,
     ).strip()
 
     if not ans:

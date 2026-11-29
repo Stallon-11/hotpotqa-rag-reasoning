@@ -56,7 +56,6 @@ def _process_mini_batch(
             tokenizer=tokenizer,
             prompt=prompt,
             model=model,
-            question=question,
         )
 
         results.append(
