@@ -1,19 +1,33 @@
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List
-from src.config import ROOT_DIRECTORY
+from src.config import PathConfig
 
 
 class MetaData:
-    def __init__(self) -> None:
-        self.CHECK_POINT_DIRECTORY = ROOT_DIRECTORY / "checkpoints"
-        self.META_DATA_PATH = self.CHECK_POINT_DIRECTORY / "metadata.json"
+    def __init__(self, system: int) -> None:
+        if system < 1 or system > 5:
+            raise ValueError("system must have a value between 1 and 5!")
+
+        paths = PathConfig()
+        self.system: int = system
+        self.CHECK_POINT_DIRECTORY = paths.checkpoint_directory
+        self.OUTPUT_DIRECTORY = paths.output_directory
+        self.META_DATA_PATH = self.CHECK_POINT_DIRECTORY / f"metadata_system_{self.system}.json"
+
         self.CHECK_POINT_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        self.OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
 
         self._batch_size: int = 50
         self._batches: List[List[Dict[str, Any]]] = []
         self._completed_batches: List[int] = []
+        self._checkpoints: List[str] = []
+
+    def get_checkpoint_filename(self, batch_idx: int) -> str:
+        return f"checkpoint_system_{self.system}_batch_{batch_idx}.json"
+
+    def get_checkpoint_path(self, batch_idx: int) -> Any:
+        return self.CHECK_POINT_DIRECTORY / self.get_checkpoint_filename(batch_idx)
 
     def exists(self) -> bool:
         return self.META_DATA_PATH.exists()
@@ -22,9 +36,11 @@ class MetaData:
         with open(self.META_DATA_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
 
+        self.system = data.get("system", self.system)
         self._batch_size = data.get("batch_size", 100)
         self._batches = data.get("batches", [])
         self._completed_batches = data.get("completed_batches", [])
+        self._checkpoints = data.get("checkpoints", [])
 
     def get_batch_size(self) -> int:
         return self._batch_size
@@ -38,12 +54,29 @@ class MetaData:
     def set_batches(self, batches: List[List[Dict[str, Any]]]) -> None:
         self._batches = batches
 
+    def get_checkpoints(self) -> List[str]:
+        return self._checkpoints
+
     def is_batch_completed(self, batch_idx: int) -> bool:
-        cp_path = self.CHECK_POINT_DIRECTORY / f"checkpoint_{batch_idx}.json"
-        return batch_idx in self._completed_batches and cp_path.exists()
+        cp_filename = self.get_checkpoint_filename(batch_idx)
+        cp_path = self.CHECK_POINT_DIRECTORY / cp_filename
+        return (
+            batch_idx in self._completed_batches
+            and cp_filename in self._checkpoints
+            and cp_path.exists()
+        )
+
+    def is_all_completed(self) -> bool:
+        total = len(self._batches)
+        if total == 0:
+            return False
+        return all(self.is_batch_completed(idx) for idx in range(total))
 
     def save_batch_checkpoint(self, batch_idx: int, results: List[Dict[str, Any]]) -> None:
-        cp_path = self.CHECK_POINT_DIRECTORY / f"checkpoint_{batch_idx}.json"
+        cp_filename = self.get_checkpoint_filename(batch_idx)
+        cp_path = self.CHECK_POINT_DIRECTORY / cp_filename
+
+        # Keep checkpoint JSON schema unchanged
         cp_data = {
             "batch_idx": batch_idx,
             "count": len(results),
@@ -55,13 +88,32 @@ class MetaData:
 
         if batch_idx not in self._completed_batches:
             self._completed_batches.append(batch_idx)
+        if cp_filename not in self._checkpoints:
+            self._checkpoints.append(cp_filename)
+
         self.save()
+
+    def export_final_output(self) -> Any:
+        merged_results: List[Dict[str, Any]] = []
+        for batch_idx in range(len(self._batches)):
+            cp_path = self.get_checkpoint_path(batch_idx)
+            with open(cp_path, "r", encoding="utf-8") as f:
+                cp_data = json.load(f)
+            merged_results.extend(cp_data.get("results", []))
+
+        output_path = self.OUTPUT_DIRECTORY / f"system_{self.system}.json"
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(merged_results, f, indent=4, ensure_ascii=False)
+
+        return output_path
 
     def save(self) -> None:
         meta_data = {
+            "system": self.system,
             "batch_size": self._batch_size,
             "total_batches": len(self._batches),
             "completed_batches": self._completed_batches,
+            "checkpoints": self._checkpoints,
             "batches": self._batches,
             "datetime": datetime.now(timezone.utc).isoformat(),
         }
