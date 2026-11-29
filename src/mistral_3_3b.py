@@ -51,8 +51,12 @@ def load_model(
         model_directory,
         **load_kwargs,
     )
+    # Cast remaining non-quantized BF16 layers (embed_tokens, RMSNorm) to match FP16 linear weights
+    model = model.to(device=device, dtype=dtype)
     if hasattr(model, "tie_weights"):
         model.tie_weights()
+    if getattr(model, "generation_config", None) is not None:
+        model.generation_config.max_length = None
     model.eval()
     return tokenizer, model
 
