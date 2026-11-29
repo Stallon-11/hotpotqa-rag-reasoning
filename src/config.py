@@ -1,14 +1,15 @@
 import os
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 ROOT_DIRECTORY = Path(__file__).resolve().parent.parent
+
 
 @dataclass
 class PathConfig:
     dataset_directory: Path = ROOT_DIRECTORY / "dataset"
     output_directory: Path = ROOT_DIRECTORY / "outputs"
-    checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints" 
+    checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints"
 
     train_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_v1.json"
     dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_v1.json"
@@ -17,8 +18,18 @@ class PathConfig:
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
 
-    mistral_3_3b_directory: str = "/kaggle/input/datasets/stallonfernandes/mistral-3-3b"
-    
+    mistral_3_3b_directory: str = os.environ.get(
+        "MISTRAL_MODEL_DIR",
+        "/kaggle/input/datasets/stallonfernandes/mistral-3-3b",
+    )
+    local_fast_model_directory: Path = Path("/tmp/mistral-3-3b")
+
+    def get_metadata_file(self, system: int) -> Path:
+        return self.checkpoint_directory / f"metadata_system_{system}.json"
+
+    def get_predictions_file(self, system: int) -> Path:
+        return self.output_directory / f"system_{system}.json"
+
 
 @dataclass
 class VectorDBConfig:
@@ -27,7 +38,7 @@ class VectorDBConfig:
     embedding_model: str = "all-MiniLM-L6-v2"
     batch_size: int = 500
 
+
 @dataclass
 class PipelineConfig:
     batch_size: int = 100
-
