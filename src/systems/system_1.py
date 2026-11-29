@@ -4,49 +4,55 @@
     [question] --> [LLM] --> prediction.json
 
 """
+
 from concurrent.futures import ThreadPoolExecutor
-from typing import List, Dict, Any, Tuple
-from src.functions import split_batch
-from src.mistral_3_3b import query_model
+from typing import Any, Dict, List, Tuple
+
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
-def _process_mini_batch(mini_batch: List[Dict[str, Any]], gpu_worker: Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]):
-    
+from src.functions import split_batch
+from src.mistral_3_3b import query_model
+
+GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
+
+
+def _process_mini_batch(
+    mini_batch: List[Dict[str, Any]],
+    gpu_worker: GpuWorker,
+) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
+    tokenizer, model = gpu_worker
 
     for item in mini_batch:
-        # Get the question
-        qid = item["id"]
+        qid = item.get("_id") or item["id"]
         question = item["question"]
 
-        prompt = (
-                ""
-                f"Question: {question}\n"
-                "Answer:"
-            )
+        prompt = f"Question: {question}\nAnswer:"
 
-        tokenizer, model = gpu_worker
         predicted_answer = query_model(
             tokenizer=tokenizer,
             prompt=prompt,
             model=model,
         )
 
-        result = {
-            "id": qid,
-            "predicted_answer": predicted_answer,
-            "sp": [],    
-        }
-        results.append(result)
+        results.append(
+            {
+                "id": qid,
+                "predicted_answer": predicted_answer,
+                "sp": [],
+            }
+        )
+
+    return results
 
 
-
-def run_system_1(batch: List[Dict[str, Any]], gpu_workers: List[Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]] ) -> List[Dict[str, Any]]:
-
+def run_system_1(
+    batch: List[Dict[str, Any]],
+    gpu_workers: List[GpuWorker],
+) -> List[Dict[str, Any]]:
     if not gpu_workers:
         raise ValueError("gpu_workers must not be empty")
 
-    # Split batch into mini-Batches - for parallel gpus
     n_gpu_workers = len(gpu_workers)
     mini_batches = split_batch(batch=batch, n_mini_batches=n_gpu_workers)
 
@@ -58,8 +64,8 @@ def run_system_1(batch: List[Dict[str, Any]], gpu_workers: List[Tuple[AutoTokeni
     joined_output: List[Dict[str, Any]] = [
         record
         for worker_list in worker_outputs
+        if worker_list is not None
         for record in worker_list
     ]
 
     return joined_output
-

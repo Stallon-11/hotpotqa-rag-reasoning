@@ -7,19 +7,18 @@
     [VectorDB] -------|
 
 """
-import toons
 
 from concurrent.futures import ThreadPoolExecutor
-
 from itertools import repeat
 from typing import Any, Dict, List, Tuple
 
+import toons
 from chromadb import Collection
-from src.vector_db import search_passages
-from src.functions import split_batch
-
-from src.mistral_3_3b import query_model
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
+
+from src.functions import split_batch
+from src.mistral_3_3b import query_model
+from src.vector_db import search_passages
 
 GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
@@ -29,26 +28,29 @@ def _process_mini_batch(
     gpu_worker: GpuWorker,
     vectordb_collection: Collection,
 ) -> List[Dict[str, Any]]:
-    
     tokenizer, model = gpu_worker
     results: List[Dict[str, Any]] = []
 
     for item in mini_batch:
-        qid = item["id"]
+        qid = item.get("_id") or item["id"]
         question = item["question"]
 
-        # Retrieve context from Chroma using your search helper
-        passages = search_passages(vectordb_collection, question)
+        passages = search_passages(vectordb_collection, question) or []
         cleaned_passages = [
-             {"title": p["title"], "document": p["document"]}
-             for p in passages
-             ]
+            {
+                "title": p.get("title", ""),
+                "document": p.get("document", ""),
+            }
+            for p in passages
+        ]
         context_str = toons.dumps(cleaned_passages)
 
         prompt = (
-            ""
-            f"Question: {question}\n"
+            "Answer the question using only the context below. "
+            "Give a short, direct answer (a name, date, yes/no, or brief phrase) "
+            "with no extra explanation.\n\n"
             f"Context: {context_str}\n"
+            f"Question: {question}\n"
             "Answer:"
         )
 
@@ -66,7 +68,7 @@ def _process_mini_batch(
             }
         )
 
-    return results  # Note: make sure you return `results`!
+    return results
 
 
 def run_system_3(
@@ -93,6 +95,7 @@ def run_system_3(
     joined_output: List[Dict[str, Any]] = [
         record
         for worker_list in worker_outputs
+        if worker_list is not None
         for record in worker_list
     ]
 
