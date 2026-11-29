@@ -94,16 +94,30 @@ class MetaData:
         self.save()
 
     def export_final_output(self) -> Any:
-        merged_results: List[Dict[str, Any]] = []
+        formatted_output: Dict[str, Dict[str, Any]] = {
+            "answer": {},
+            "sp": {},
+        }
+
         for batch_idx in range(len(self._batches)):
             cp_path = self.get_checkpoint_path(batch_idx)
             with open(cp_path, "r", encoding="utf-8") as f:
                 cp_data = json.load(f)
-            merged_results.extend(cp_data.get("results", []))
+
+            for item in cp_data.get("results", []):
+                qid = str(item.get("id") or item.get("_id", ""))
+                if not qid:
+                    continue
+
+                ans = item.get("predicted_answer", item.get("answer", ""))
+                sp = item.get("sp", item.get("supporting_facts", []))
+
+                formatted_output["answer"][qid] = ans
+                formatted_output["sp"][qid] = sp
 
         output_path = self.OUTPUT_DIRECTORY / f"system_{self.system}.json"
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(merged_results, f, indent=4, ensure_ascii=False)
+            json.dump(formatted_output, f, indent=4, ensure_ascii=False)
 
         return output_path
 
