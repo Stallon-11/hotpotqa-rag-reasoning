@@ -14,11 +14,12 @@ class MetaData:
         self.CHECK_POINT_DIRECTORY = paths.checkpoint_directory
         self.OUTPUT_DIRECTORY = paths.output_directory
         self.META_DATA_PATH = self.CHECK_POINT_DIRECTORY / f"metadata_system_{self.system}.json"
+        self.BATCHES_PATH = self.CHECK_POINT_DIRECTORY / f"batches_system_{self.system}.json"
 
         self.CHECK_POINT_DIRECTORY.mkdir(parents=True, exist_ok=True)
         self.OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
 
-        self._batch_size: int = 50
+        self._batch_size: int = 100
         self._batches: List[List[Dict[str, Any]]] = []
         self._completed_batches: List[int] = []
         self._checkpoints: List[str] = []
@@ -30,15 +31,16 @@ class MetaData:
         return self.CHECK_POINT_DIRECTORY / self.get_checkpoint_filename(batch_idx)
 
     def exists(self) -> bool:
-        return self.META_DATA_PATH.exists()
+        return self.META_DATA_PATH.exists() and self.BATCHES_PATH.exists()
 
     def load_metadata(self) -> None:
         with open(self.META_DATA_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
+        with open(self.BATCHES_PATH, "r", encoding="utf-8") as f:
+            self._batches = json.load(f)
 
         self.system = data.get("system", self.system)
         self._batch_size = data.get("batch_size", 100)
-        self._batches = data.get("batches", [])
         self._completed_batches = data.get("completed_batches", [])
         self._checkpoints = data.get("checkpoints", [])
 
@@ -53,6 +55,8 @@ class MetaData:
 
     def set_batches(self, batches: List[List[Dict[str, Any]]]) -> None:
         self._batches = batches
+        with open(self.BATCHES_PATH, "w", encoding="utf-8") as f:
+            json.dump(self._batches, f, ensure_ascii=False)
 
     def get_checkpoints(self) -> List[str]:
         return self._checkpoints
@@ -76,7 +80,6 @@ class MetaData:
         cp_filename = self.get_checkpoint_filename(batch_idx)
         cp_path = self.CHECK_POINT_DIRECTORY / cp_filename
 
-        # Keep checkpoint JSON schema unchanged
         cp_data = {
             "batch_idx": batch_idx,
             "count": len(results),
@@ -84,7 +87,7 @@ class MetaData:
             "datetime": datetime.now(timezone.utc).isoformat(),
         }
         with open(cp_path, "w", encoding="utf-8") as f:
-            json.dump(cp_data, f, indent=4, ensure_ascii=False)
+            json.dump(cp_data, f, indent=2, ensure_ascii=False)
 
         if batch_idx not in self._completed_batches:
             self._completed_batches.append(batch_idx)
@@ -117,7 +120,7 @@ class MetaData:
 
         output_path = self.OUTPUT_DIRECTORY / f"system_{self.system}.json"
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(formatted_output, f, indent=4, ensure_ascii=False)
+            json.dump(formatted_output, f, indent=2, ensure_ascii=False)
 
         return output_path
 
@@ -128,8 +131,7 @@ class MetaData:
             "total_batches": len(self._batches),
             "completed_batches": self._completed_batches,
             "checkpoints": self._checkpoints,
-            "batches": self._batches,
             "datetime": datetime.now(timezone.utc).isoformat(),
         }
         with open(self.META_DATA_PATH, "w", encoding="utf-8") as f:
-            json.dump(meta_data, f, indent=4, ensure_ascii=False)
+            json.dump(meta_data, f, indent=2, ensure_ascii=False)
