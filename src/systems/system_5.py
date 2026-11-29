@@ -149,7 +149,7 @@ def run_mini_batch(
     return out_rows
 
 
-def run_system_4(
+def run_system_5(
     batch: List[Dict[str, Any]],
     gpu_workers: List[GpuWorker],
     vectordb_collection: Collection,
