@@ -8,10 +8,12 @@
                 [VectorDB]
 
 """
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from itertools import repeat
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
+import torch
 import toons
 from chromadb import Collection
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
@@ -21,6 +23,7 @@ from src.mistral_3_3b import query_model
 from src.vector_db import search_passages
 
 GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
+_DB_LOCK = threading.Lock()
 
 
 def build_hop_history(hops: List[Dict[str, str]]) -> str:
@@ -60,6 +63,7 @@ def make_query(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
+        max_new_tokens=24,
     ).strip()
 
     line = next((l.strip() for l in out.splitlines() if l.strip()), "")
@@ -87,11 +91,10 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
+        max_new_tokens=32,
     ).strip()
 
-    if not ans:
-        return ""
-    return ans.splitlines()[0].strip()
+    return ans.splitlines()[0].strip() if ans else ""
 
 
 def run_mini_batch(
@@ -104,15 +107,19 @@ def run_mini_batch(
         raise ValueError("n_hops must be at least 2")
 
     tokenizer, model = gpu_worker
+    if model.device.type == "cuda":
+        torch.cuda.set_device(model.device)
+
     out_rows: List[Dict[str, Any]] = []
     query_steps = n_hops - 1
 
     for row in mini_batch:
-        qid = row["id"]
+        qid = row.get("_id") or row["id"]
         question = row["question"]
 
         hops: List[Dict[str, str]] = []
         queries_used: List[str] = []
+        seen_titles: Set[str] = set()
 
         for step in range(1, n_hops):
             q = make_query(
@@ -123,10 +130,24 @@ def run_mini_batch(
                 step=step,
                 total_steps=query_steps,
             )
-            hits = search_passages(vectordb_collection, q)
-            trimmed = [{"title": h["title"], "document": h["document"]} for h in hits]
-            ctx = toons.dumps(trimmed)
+            with _DB_LOCK:
+                hits = search_passages(vectordb_collection, q) or []
 
+            trimmed = []
+            for h in hits:
+                title = h.get("title", "")
+                if title and title not in seen_titles:
+                    seen_titles.add(title)
+                    trimmed.append({"title": title, "document": h.get("document", "")})
+
+            # Fallback if all top hits were already seen
+            if not trimmed:
+                trimmed = [
+                    {"title": h.get("title", ""), "document": h.get("document", "")}
+                    for h in hits[:2]
+                ]
+
+            ctx = toons.dumps(trimmed)
             queries_used.append(q)
             hops.append({"query": q, "context_str": ctx})
 
