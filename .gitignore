@@ -6,6 +6,13 @@ __pycache__/
 # C extensions
 *.so
 
+# chromadb
+chroma_db/
+
+# local llm
+Ministral-3-3B-Base-2512/
+Ministral-3-3B-Instruct-2512/
+
 # Distribution / packaging
 .Python
 build/
@@ -218,3 +225,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.env
+.venv/
+.DS_Store
+data/raw/
+__pycache__/
