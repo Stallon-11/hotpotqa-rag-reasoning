@@ -15,7 +15,6 @@ from src.systems.system_1 import run_system_1
 from src.systems.system_2 import run_system_2
 from src.systems.system_3 import run_system_3
 from src.systems.system_4 import run_system_4
-from src.systems.system_5 import run_system_5
 from src.vector_db import get_vector_collection
 
 
@@ -61,14 +60,8 @@ def process_batch(
             gpu_workers=gpu_workers,
             vectordb_collection=vectordb_collection,
         )
-    elif system == 5:
-        return run_system_5(
-            batch=batch,
-            gpu_workers=gpu_workers,
-            vectordb_collection=vectordb_collection,
-        )
     else:
-        raise ValueError("system must have a value between 1 and 5!")
+        raise ValueError("system must have a value between 1 and 4!")
 
 
 def main(args: argparse.Namespace) -> None:
@@ -77,7 +70,7 @@ def main(args: argparse.Namespace) -> None:
     config_vector = VectorDBConfig()
 
     systems_to_run = args.systems if args.systems else [args.system]
-    needs_vectordb = any(s in (3, 4, 5) for s in systems_to_run)
+    needs_vectordb = any(s in (3, 4) for s in systems_to_run)
 
     vectordb_collection: Optional[Collection] = (
         get_vector_collection(config=config_vector) if needs_vectordb else None
@@ -129,7 +122,7 @@ if __name__ == "__main__":
         "--system",
         type=int,
         default=2,
-        help="Single system ID (1-5) to run.",
+        help="Single system ID (1-4) to run.",
     )
     parser.add_argument(
         "--systems",
