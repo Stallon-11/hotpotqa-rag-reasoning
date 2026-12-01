@@ -18,11 +18,17 @@ class PathConfig:
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
 
+    # mistral_3_3b_directory: str = os.environ.get(
+    #     "MISTRAL_MODEL_DIR",
+    #     "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512",
+    # )
+    # local_fast_model_directory: Path = Path("/tmp/ministral-3-3b-instruct-2512")
+
     mistral_3_3b_directory: str = os.environ.get(
-        "MISTRAL_MODEL_DIR",
-        "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512",
-    )
-    local_fast_model_directory: Path = Path("/tmp/ministral-3-3b-instruct-2512")
+            "MISTRAL_MODEL_DIR",
+            "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000",
+        )
+    local_fast_model_directory: Path = Path("/tmp/ministral-3-3b-hotpotqa-bf16-90000")
 
     def get_metadata_file(self, system: int) -> Path:
         return self.checkpoint_directory / f"metadata_system_{system}.json"
