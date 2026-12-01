@@ -144,12 +144,13 @@ def make_queries(
         "Analysis:"
     )
 
-    # Give enough token headroom for the short analysis plus up to 5 quoted queries
+    # Pass return_raw=True so the full CoT analysis and 'Queries:' line stay intact for parsing
     raw_out = query_model(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
         max_new_tokens=256,
+        return_raw=True,
     ).strip()
 
     queries = _parse_quoted_queries(
@@ -213,12 +214,13 @@ def get_final_answer(
         "Step 1 (Facts):"
     )
 
-    # Needs 256 tokens so the 3 reasoning steps do not get cut off before 'Final Answer:'
+    # Pass return_raw=True so Step 1-3 and 'Final Answer:' are not collapsed to the first line
     raw_out = query_model(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
         max_new_tokens=256,
+        return_raw=True,
     ).strip()
 
     ans = _extract_final_answer(raw_out)
