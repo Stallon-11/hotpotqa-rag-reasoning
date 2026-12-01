@@ -14,6 +14,7 @@ GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
 
 def _has_fp8_quantization(model_directory: str) -> bool:
+    """Check whether config.json declares a quantisation configuration."""
     cfg_path = os.path.join(model_directory, "config.json")
     if not os.path.exists(cfg_path):
         return False
@@ -27,8 +28,9 @@ def load_model(
     device: str,
     dtype: torch.dtype = torch.float16,
 ) -> GpuWorker:
+    """Load a local Ministral 3 3B model and tokenizer onto the target device."""
     if not os.path.isdir(model_directory):
-        raise FileNotFoundError(f"Model Directory not found: {model_directory}")
+        raise FileNotFoundError(f"Model directory not found: {model_directory}")
 
     tokenizer = AutoTokenizer.from_pretrained(
         model_directory,
@@ -51,7 +53,7 @@ def load_model(
         model_directory,
         **load_kwargs,
     )
-    # Cast remaining non-quantized BF16 layers (embed_tokens, RMSNorm) to match FP16 linear weights
+    # Keep all layers aligned to the requested dtype and target device
     model = model.to(device=device, dtype=dtype)
     if hasattr(model, "tie_weights"):
         model.tie_weights()
@@ -61,10 +63,14 @@ def load_model(
     return tokenizer, model
 
 
-def get_gpu_workers(model_directory: str) -> List[GpuWorker]:
+def get_gpu_workers(
+    model_directory: str,
+    dtype: torch.dtype = torch.float16,
+) -> List[GpuWorker]:
+    """Instantiate one model and tokenizer replica per available CUDA device."""
     gpu_workers: List[GpuWorker] = []
     for i in range(torch.cuda.device_count()):
-        tokenizer, model = load_model(model_directory, f"cuda:{i}", dtype=torch.float16)
+        tokenizer, model = load_model(model_directory, f"cuda:{i}", dtype=dtype)
         gpu_workers.append((tokenizer, model))
     return gpu_workers
 
@@ -75,7 +81,9 @@ def query_model(
     prompt: str,
     max_new_tokens: int = 32,
     temperature: float = 0.0,
+    return_raw: bool = False,
 ) -> str:
+    """Generate a response from the model; return full text when return_raw=True."""
     if getattr(tokenizer, "chat_template", None):
         messages = [{"role": "user", "content": prompt}]
         text_input = tokenizer.apply_chat_template(
@@ -102,6 +110,11 @@ def query_model(
 
     generated_tokens = outputs[0][input_len:]
     answer = tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
+
+    # Preserve multi-line CoT reasoning and labels for parsers such as System 5
+    if return_raw:
+        return answer
+
     first_line = next((line.strip() for line in answer.splitlines() if line.strip()), "")
     for prefix in ("Answer:", "Final Answer:", "The answer is "):
         if first_line.lower().startswith(prefix.lower()):
