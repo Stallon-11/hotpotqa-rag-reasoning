@@ -9,6 +9,14 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Preview and offline scoring also work without the API packages.
+try:
+    from dotenv import load_dotenv
+    from openai import OpenAI
+except ImportError:
+    load_dotenv = None
+    OpenAI = None
+
 ROOT = Path(__file__).resolve().parent
 PROMPTS = {
     "minV1": "answers questions",
@@ -165,11 +173,8 @@ def run(args):
         return
 
     module = evaluator()
-    try:
-        from dotenv import load_dotenv
-        from openai import OpenAI
-    except ImportError as exc:
-        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson") from exc
+    if load_dotenv is None or OpenAI is None:
+        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson")
     load_dotenv(ROOT / ".env")
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:

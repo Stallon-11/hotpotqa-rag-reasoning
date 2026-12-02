@@ -8,6 +8,14 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Preview and offline scoring also work without the API packages.
+try:
+    from dotenv import load_dotenv
+    from openai import OpenAI
+except ImportError:
+    load_dotenv = None
+    OpenAI = None
+
 ROOT = Path(__file__).resolve().parent
 API_BASE_URL = "https://api.mistral.ai/v1"
 # Change this default or pass --model on the command line.
@@ -43,6 +51,7 @@ def resolve_reasoning_effort(model, requested="auto"):
     """Choose a reasoning setting supported by the selected model."""
     if requested == "omit":
         return None
+    # Auto picks the lowest setting we know for this model.
     if requested == "auto":
         if model in SMALL_MEDIUM_REASONING_MODELS:
             return "none"
@@ -115,6 +124,7 @@ def resolve_prompt(version=DEFAULT_PROMPT_VERSION, prompt_file=None):
         raise SystemExit(f"Cannot read UTF-8 prompt file: {path}: {exc}") from exc
     if not text.strip():
         raise SystemExit(f"Prompt file is empty: {path}")
+    # Save a relative path when the prompt is inside the project.
     if path.is_relative_to(ROOT):
         source = path.relative_to(ROOT).as_posix()
     else:
@@ -155,7 +165,7 @@ def evaluator():
             f"Missing official evaluator: {path}\n"
             "Download it unchanged from https://github.com/hotpotqa/hotpot"
         )
-    # Import only when scoring is needed; preview mode needs no extra packages.
+    # Load the scorer only when we need to score answers.
     from tools import hotpot_evaluate_v1
 
     return hotpot_evaluate_v1
@@ -167,6 +177,7 @@ def load_samples(path: Path, limit: int):
         raise ValueError("HotpotQA data must be a nonempty JSON list")
     if limit < 1 or limit > len(samples):
         raise ValueError(f"--limit must be between 1 and {len(samples)}")
+    # Check every ID before taking the first few questions.
     seen = set()
     for item in samples:
         if not isinstance(item, dict):
@@ -210,6 +221,7 @@ def summarize(records, selected):
         if record.get("finish_reason") == "length":
             metrics["truncated"] += 1
 
+    # Report scores for each question type that appears in this run.
     for kind in ("bridge", "comparison"):
         group = []
         for record in completed:
@@ -269,13 +281,10 @@ def run(args):
         print("Preview only. Add --execute to call the paid Mistral API.")
         return
 
-    # 2. Load the API client and keep a record of this experiment's settings.
+    # 2. Set up the API client and save the experiment settings.
     scorer = evaluator()
-    try:
-        from dotenv import load_dotenv
-        from openai import OpenAI
-    except ImportError as exc:
-        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson") from exc
+    if load_dotenv is None or OpenAI is None:
+        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson")
     load_dotenv(ROOT / ".env")
     key = os.getenv("MISTRAL_API_KEY")
     if not key:
@@ -299,10 +308,10 @@ def run(args):
         "dataset_sha256": sha256(data_path),
         "question_ids": [sample["_id"] for sample in selected],
     }
+    # Resume only when the saved settings match this run.
     if config_path.exists():
         stored = read_json(config_path)
-        # Old runs already stored the exact prompt text. Allow their missing
-        # metadata without changing the old file or weakening the text check.
+        # Older runs have the prompt text but may lack the three fields below.
         prompt_metadata = {"prompt_version", "prompt_source", "prompt_sha256"}
         present_metadata = prompt_metadata.intersection(stored)
         if present_metadata and present_metadata != prompt_metadata:
@@ -354,6 +363,7 @@ def run(args):
             else:
                 print("No answers were completed. Fix the error and rerun with the same --run-id.")
             break
+        # Compare the answer with the gold answer using the HotpotQA scorer.
         f1 = scorer.f1_score(prediction, sample["answer"])[0]
         em = int(scorer.exact_match_score(prediction, sample["answer"]))
         tokens = None
@@ -372,6 +382,7 @@ def run(args):
             "model_returned": response.model,
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         }
+        # Save after each answer so an interrupted run can continue here.
         save_json(records_path, records)
         print(f"[{index}/{len(selected)}] F1={f1:.2f} | {prediction[:80]}")
 
@@ -405,6 +416,7 @@ def main(argv=None):
     parser.add_argument("--run-id", default="mistral_direct_smoke_v1")
     parser.add_argument("--execute", action="store_true", help="Actually call the paid Mistral API")
     parser.add_argument("--review", type=Path, help="Offline recalculate a legacy Colab results JSON")
+    # Choose either a built-in prompt or a text file.
     prompt_options = parser.add_mutually_exclusive_group()
     prompt_options.add_argument("--prompt-version", "--prompt", choices=tuple(PROMPTS),
                                 default=None, help="System prompt version (default: minV1)")
