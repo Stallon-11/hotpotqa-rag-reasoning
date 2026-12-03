@@ -129,8 +129,8 @@ def main(args: argparse.Namespace) -> None:
     )
 
     fast_base_model_dir = stage_model_to_local_disk(
-        source_dir=config_path.mistral_3_3b_base_directory,
-        target_dir=config_path.local_fast_base_model_directory,
+        source_dir=config_path.mistral_3_3b_instruct_directory,
+        target_dir=config_path.local_fast_instruct_model_directory,
     )
     model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 

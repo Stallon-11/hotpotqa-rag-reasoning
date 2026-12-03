@@ -18,11 +18,11 @@ class PathConfig:
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
 
-    mistral_3_3b_base_directory: str = os.environ.get(
+    mistral_3_3b_instruct_directory: str = os.environ.get(
         "MISTRAL_MODEL_DIR",
         "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512",
     )
-    local_fast_base_model_directory: Path = Path("/tmp/ministral-3-3b-instruct-2512")
+    local_fast_instruct_model_directory: Path = Path("/tmp/ministral-3-3b-instruct-2512")
 
     mistral_3_3b_FT_directory: str = os.environ.get(
             "MISTRAL_MODEL_DIR",
