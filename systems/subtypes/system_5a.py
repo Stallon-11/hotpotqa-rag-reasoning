@@ -15,8 +15,6 @@ Pipeline flow per question:
                     [ LLM ]  <-- Call 2: 3-step CoT + self-verification -> Final Answer
 """
 import re
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from itertools import repeat
 from typing import Any, Dict, List, Set, Tuple
 
@@ -25,14 +23,11 @@ import toons
 from chromadb import Collection
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
-from src.functions import split_batch
 from src.mistral_3_3b import query_model
 from src.vector_db import search_passages
 
 GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
-# Guard ChromaDB queries across worker threads to avoid concurrent read issues
-_DB_LOCK = threading.Lock()
 
 
 def _format_hits_context(
@@ -227,34 +222,34 @@ def get_final_answer(
     return ans, raw_out
 
 
-def run_mini_batch(
-    mini_batch: List[Dict[str, Any]],
-    gpu_worker: GpuWorker,
+
+def run_system_5a(
+    batch: List[Dict[str, Any]],
+    gpu_workers: List[GpuWorker],
     vectordb_collection: Collection,
     max_queries: int = 5,
 ) -> List[Dict[str, Any]]:
-    """Process one GPU shard of questions through initial retrieval, query planning, and answering."""
-    tokenizer, model = gpu_worker
-    if model.device.type == "cuda":
-        # Pin this worker thread to the specific GPU holding its model replica
-        torch.cuda.set_device(model.device)
+    """Run System 5a using GPU 0 (base model) for query generation and GPU 1 (fine-tuned model) for final answering."""
+    if len(gpu_workers) < 2:
+        raise ValueError("System 5a requires at least 2 GPUs.")
+
+    base_tokenizer, base_model = gpu_workers[0]
+    ft_tokenizer, ft_model = gpu_workers[1]
 
     out_rows: List[Dict[str, Any]] = []
 
-    for row in mini_batch:
-        qid = row.get("_id") or row["id"]
-        question = row["question"]
+    for data in batch:
+        qid = data.get("_id") or data["id"]
+        question = data["question"]
         seen_titles: Set[str] = set()
 
-        # Step 1: Retrieve initial passages using the raw question (Context 0)
-        with _DB_LOCK:
-            init_hits = search_passages(vectordb_collection, question) or []
+        init_hits = search_passages(collection=vectordb_collection, query=question, top_k=3) or []
         initial_context_str = _format_hits_context(init_hits, seen_titles)
 
-        # Call 1: Inspect Context 0 and generate targeted queries for missing hops
+        # Call 1 (GPU 0 - Base Model): Inspect Context 0 and generate targeted queries for missing hops
         queries_used, raw_query_output = make_queries(
-            tokenizer=tokenizer,
-            model=model,
+            tokenizer=base_tokenizer,
+            model=base_model,
             question=question,
             initial_context_str=initial_context_str,
             max_queries=max_queries,
@@ -263,15 +258,14 @@ def run_mini_batch(
         # Run each generated query against ChromaDB and collect unseen passages
         follow_up_hops: List[Dict[str, str]] = []
         for q in queries_used:
-            with _DB_LOCK:
-                hits = search_passages(vectordb_collection, q) or []
+            hits = search_passages(vectordb_collection, q) or []
             ctx = _format_hits_context(hits, seen_titles)
             follow_up_hops.append({"query": q, "context_str": ctx})
 
-        # Call 2: Reason across the full retrieval history and extract the final answer span
+        # Call 2 (GPU 1 - Fine-Tuned Model): Reason across the full retrieval history and extract the final answer
         pred, raw_answer_output = get_final_answer(
-            tokenizer=tokenizer,
-            model=model,
+            tokenizer=ft_tokenizer,
+            model=ft_model,
             question=question,
             initial_context_str=initial_context_str,
             follow_up_hops=follow_up_hops,
@@ -285,35 +279,8 @@ def run_mini_batch(
                 "queries": queries_used,
                 "raw_queries_output": raw_query_output,
                 "raw_answer_output": raw_answer_output,
-                "sp": [],
+                "sp": list(seen_titles),
             }
         )
 
     return out_rows
-
-
-def run_system_5a(
-    batch: List[Dict[str, Any]],
-    gpu_workers: List[GpuWorker],
-    vectordb_collection: Collection,
-    max_queries: int = 5,
-) -> List[Dict[str, Any]]:
-    """Split the evaluation batch evenly across available GPU workers and run System 5 in parallel."""
-    if not gpu_workers:
-        raise ValueError("gpu_workers cannot be empty")
-
-    n_workers = len(gpu_workers)
-    mini_batches = split_batch(batch=batch, n_mini_batches=n_workers)
-
-    with ThreadPoolExecutor(max_workers=n_workers) as pool:
-        worker_results = list(
-            pool.map(
-                run_mini_batch,
-                mini_batches,
-                gpu_workers,
-                repeat(vectordb_collection),
-                repeat(max_queries),
-            )
-        )
-
-    return [item for group in worker_results for item in group]
