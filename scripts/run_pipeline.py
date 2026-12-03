@@ -11,11 +11,12 @@ from src.classes.metadata import MetaData
 from src.config import PathConfig, PipelineConfig, VectorDBConfig
 from src.functions import create_batches
 from src.mistral_3_3b import get_gpu_workers
-from src.systems.system_1 import run_system_1
-from src.systems.system_2 import run_system_2
-from src.systems.system_3 import run_system_3
-from src.systems.system_4 import run_system_4
-from src.systems.system_5 import run_system_5
+from systems.system_1 import run_system_1
+from systems.system_2 import run_system_2
+from systems.system_3 import run_system_3
+from systems.system_4 import run_system_4
+from systems.system_5 import run_system_5
+from systems.system_6 import run_system_6
 from src.vector_db import get_vector_collection
 
 
@@ -42,6 +43,7 @@ def stage_model_to_local_disk(source_dir: str, target_dir: Path) -> str:
 def process_batch(
     batch: List[Dict[str, Any]],
     system: int,
+    system_subtype: str,
     gpu_workers: Tuple[AutoTokenizer, Mistral3ForConditionalGeneration],
     vectordb_collection: Optional[Collection],
 ) -> List[Dict[str, Any]]:
@@ -62,11 +64,22 @@ def process_batch(
             vectordb_collection=vectordb_collection,
         )
     elif system == 5:
-            return run_system_5(
-                batch=batch,
-                gpu_workers=gpu_workers,
-                vectordb_collection=vectordb_collection,
-            )
+            if system_subtype == "":
+                return run_system_5(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
+
+            
+
+            
+    elif system == 6:
+                return run_system_6(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
     else:
         raise ValueError("system must have a value between 1 and 4!")
 
@@ -77,17 +90,32 @@ def main(args: argparse.Namespace) -> None:
     config_vector = VectorDBConfig()
 
     systems_to_run = args.systems if args.systems else [args.system]
-    needs_vectordb = any(s in (3, 4, 5) for s in systems_to_run)
+    system_subtype = args.subtype.lower()
+    needs_vectordb = any(s in (3, 4, 5, 6) for s in systems_to_run)
 
     vectordb_collection: Optional[Collection] = (
         get_vector_collection(config=config_vector) if needs_vectordb else None
     )
 
-    fast_model_dir = stage_model_to_local_disk(
-        source_dir=config_path.mistral_3_3b_directory,
-        target_dir=config_path.local_fast_model_directory,
+    fast_base_model_dir = stage_model_to_local_disk(
+        source_dir=config_path.mistral_3_3b_base_directory,
+        target_dir=config_path.local_fast_base_model_directory,
     )
-    gpu_workers = get_gpu_workers(model_directory=fast_model_dir)
+    model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+
+    if system_subtype == "a":
+        # index 0: Base model
+        # index 1: Fine-Tuned Model
+        fast_FT_model_dir = stage_model_to_local_disk(
+            source_dir=config_path.mistral_3_3b_FT_directory,
+            target_dir=config_path.local_fast_FT_model_directory,
+        )
+        model_directory_list[1] = fast_FT_model_dir
+
+        
+         
+
+    gpu_workers = get_gpu_workers(model_directory_list=model_directory_list)
     assert len(gpu_workers) > 0, "No CUDA GPUs found."
 
     with open(config_path.dev_file, "r", encoding="utf-8") as f:
@@ -113,6 +141,7 @@ def main(args: argparse.Namespace) -> None:
             batch_results = process_batch(
                 batch=batch,
                 system=system,
+                system_subtype=system_subtype,
                 gpu_workers=gpu_workers,
                 vectordb_collection=vectordb_collection,
             )
@@ -131,6 +160,16 @@ if __name__ == "__main__":
         default=2,
         help="Single system ID (1-5) to run.",
     )
+
+    parser.add_argument(
+            "--subtype",
+            type=str,
+            default="",
+            help="Single system subtypes to run. (a, b, c, d)",
+        )
+
+
+
     parser.add_argument(
         "--systems",
         type=int,
