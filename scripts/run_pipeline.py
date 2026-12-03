@@ -17,6 +17,13 @@ from systems.system_3 import run_system_3
 from systems.system_4 import run_system_4
 from systems.system_5 import run_system_5
 from systems.system_6 import run_system_6
+
+# System Subtypes
+from systems.subtypes.system_5a import run_system_5a
+from systems.subtypes.system_5b import run_system_5b
+from systems.subtypes.system_5c import run_system_5c
+from systems.subtypes.system_5d import run_system_5d
+
 from src.vector_db import get_vector_collection
 
 
@@ -71,9 +78,33 @@ def process_batch(
                     vectordb_collection=vectordb_collection,
                 )
 
-            
+            elif system_subtype == "a":
+                return run_system_5a(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
+            elif system_subtype == "b":
+                return run_system_5b(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
+            elif system_subtype == "c":
+                return run_system_5c(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
+            elif system_subtype == "d":
+                return run_system_5d(
+                    batch=batch,
+                    gpu_workers=gpu_workers,
+                    vectordb_collection=vectordb_collection,
+                )
+            else:
+                raise ValueError("system subtypes must be either a, b, c, d")
 
-            
     elif system == 6:
                 return run_system_6(
                     batch=batch,
