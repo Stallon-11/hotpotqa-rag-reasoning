@@ -64,14 +64,26 @@ def load_model(
 
 
 def get_gpu_workers(
-    model_directory: str,
+    model_directory_list: List[str],
     dtype: torch.dtype = torch.float16,
 ) -> List[GpuWorker]:
     """Instantiate one model and tokenizer replica per available CUDA device."""
     gpu_workers: List[GpuWorker] = []
-    for i in range(torch.cuda.device_count()):
+    n_gpu_workers = torch.cuda.device_count()
+    dual_gpu = False
+
+    if n_gpu_workers == 2:
+        dual_gpu = True
+    
+    model_directory = model_directory_list[0]
+
+    for i in range(n_gpu_workers):
         tokenizer, model = load_model(model_directory, f"cuda:{i}", dtype=dtype)
         gpu_workers.append((tokenizer, model))
+
+        if dual_gpu and len(model_directory_list) > 1:
+            model_directory = model_directory[1]
+
     return gpu_workers
 
 
