@@ -13,6 +13,8 @@ class PathConfig:
 
     train_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_v1.json"
     dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_v1.json"
+    ablation_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_ablation_500.json"
+
     huggingface_dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_hg.json"
     predictions_file: Path = ROOT_DIRECTORY / "outputs" / "dev_predictions.json"
 
