@@ -121,7 +121,7 @@ def main(args: argparse.Namespace) -> None:
     config_vector = VectorDBConfig()
 
     systems_to_run = args.systems if args.systems else [args.system]
-    system_subtype = args.subtype.lower()
+    system_subtype = args.subtype.lower() if args.subtype else ""
     needs_vectordb = any(s in (3, 4, 5, 6) for s in systems_to_run)
 
     vectordb_collection: Optional[Collection] = (
@@ -153,7 +153,7 @@ def main(args: argparse.Namespace) -> None:
         dev_data = json.load(f)
 
     for system in systems_to_run:
-        meta_data = MetaData(system=system)
+        meta_data = MetaData(system=system, subtype=system_subtype)
 
         if meta_data.exists():
             meta_data.load_metadata()
