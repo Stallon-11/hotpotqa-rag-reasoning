@@ -2,7 +2,7 @@ from typing import Any, List
 from sentence_transformers import SentenceTransformer, util
 
 
-class RAG:
+class RAG_Filter:
     def __init__(self):
         self.model = SentenceTransformer("all-MiniLM-L6-v2")
 
