@@ -1,18 +1,18 @@
 """
-System 5: Multi-Hop Prompted RAG (Dynamic + Chain-of-Thought)
+System 5c Ablation: Multi-Hop Parallel RAG (Fine-Tuned + Direct Answering Prompt)
 
 Pipeline flow per question:
     [Question] --> [VectorDB] (initial search -> Context 0)
                        |
                        v
-                    [ LLM ]  <-- Call 1: CoT gap analysis + up to 5 search queries
+                    [ LLM ]  <-- Call 1: CoT gap analysis + up to 5 search queries (unchanged from System 5)
                     |     ^
   (Generated queries) |     | (deduplicated passages per query)
                     v     |
                 [VectorDB]
                        |
                        v
-                    [ LLM ]  <-- Call 2: 3-step CoT + self-verification -> Final Answer
+                    [ LLM ]  <-- Call 2: Direct short-span answering prompt (replaces 3-step CoT) -> Final Answer
 """
 import re
 import threading
@@ -63,7 +63,6 @@ def _parse_quoted_queries(
     max_queries: int = 5,
 ) -> List[str]:
     """Extract double-quoted queries emitted after the 'Queries:' marker."""
-    # Slice after 'Queries:' so quoted entity names inside the CoT analysis are ignored
     if "Queries:" in raw_output:
         target_text = raw_output.rsplit("Queries:", 1)[-1]
     else:
@@ -93,25 +92,14 @@ def _parse_quoted_queries(
     return lines[:max_queries] if lines else [fallback_question]
 
 
-def _extract_final_answer(raw_output: str) -> str:
-    """Pull the final answer span from the CoT output so reasoning text is not scored."""
+def _clean_direct_answer(raw_output: str) -> str:
+    """Normalise the direct answer response without expecting CoT labels."""
     if not raw_output:
         return ""
 
-    match = re.search(r"Final Answer:\s*(.+)", raw_output, flags=re.IGNORECASE)
-    if match:
-        ans = match.group(1).splitlines()[0].strip()
-    else:
-        # Fallback if the model skipped the label and gave a direct short response
-        lines = [line.strip() for line in raw_output.splitlines() if line.strip()]
-        ans = re.sub(
-            r"^(Step\s*\d+|Reasoning|Verification|Answer)\s*:\s*",
-            "",
-            lines[-1],
-            flags=re.IGNORECASE,
-        ).strip()
-
-    return ans.strip("\"'` ").rstrip(".")
+    first_line = raw_output.strip().splitlines()[0].strip()
+    first_line = re.sub(r"^(Final\s+Answer|Answer)\s*:\s*", "", first_line, flags=re.IGNORECASE)
+    return first_line.strip("\"'` ").rstrip(".")
 
 
 def make_queries(
@@ -144,7 +132,6 @@ def make_queries(
         "Analysis:"
     )
 
-    # Pass return_raw=True so the full CoT analysis and 'Queries:' line stay intact for parsing
     raw_out = query_model(
         tokenizer=tokenizer,
         prompt=prompt,
@@ -184,7 +171,7 @@ def get_final_answer(
     initial_context_str: str,
     follow_up_hops: List[Dict[str, str]],
 ) -> Tuple[str, str]:
-    """LLM Call 2: Synthesise all retrieved passages with 3-step CoT and self-verification."""
+    """LLM Call 2: Answer directly in shortest complete form (Medium direct prompt style)."""
     history = build_dynamic_history(
         question=question,
         initial_context_str=initial_context_str,
@@ -192,38 +179,34 @@ def get_final_answer(
     )
     prompt = (
         "### INSTRUCTIONS ###\n"
-        "You are a precise multi-hop question answering analyst. Answer the Question using the "
-        "retrieved passages below. Think step by step before giving the final answer.\n"
-        "Follow this exact structure:\n"
-        "Step 1 (Facts): State the key facts found in the passages in 1 to 2 short sentences.\n"
-        "Step 2 (Reasoning): Connect the bridge entities or compare the facts in 1 to 2 short sentences.\n"
-        "Step 3 (Verification): Confirm the answer directly addresses the question in its shortest exact form.\n"
-        "Final Answer: Write strictly the shortest complete answer (an entity name, date, number, or "
-        "exact 'yes' or 'no' for yes/no questions). Write only the answer span on this line.\n\n"
+        "Answer the Question using the retrieved passages below. "
+        "Give only the shortest complete answer (an entity name, date, number, or phrase). "
+        "For yes/no questions, answer strictly 'yes' or 'no'. "
+        "For questions about dates, numbers, or names, include all details requested by the question. "
+        "Do not explain your reasoning or write full sentences.\n\n"
         "### EXAMPLE ###\n"
         'Question: """What nationality was James Henry Miller\'s wife?"""\n'
-        'Context 0: [{"title": "Ewan MacColl", "document": "James Henry Miller (1915-1989), better known by his stage name Ewan MacColl, was an English folk singer."}]\n'
-        'Query 1: "Ewan MacColl spouse wife"\n'
-        'Context 1: [{"title": "Peggy Seeger", "document": "Margaret Peggy Seeger (born June 17, 1935) is an American folksinger and was married to Ewan MacColl."}]\n'
-        "Step 1 (Facts): James Henry Miller's stage name was Ewan MacColl, and he was married to Peggy Seeger.\n"
-        "Step 2 (Reasoning): Peggy Seeger is described as an American folksinger.\n"
-        "Step 3 (Verification): The question asks for her nationality, so the exact span is American.\n"
-        "Final Answer: American\n\n"
+        'Context 0 (Initial Question Retrieval):\n"""\n'
+        '[{"title": "Ewan MacColl", "document": "James Henry Miller (1915-1989), better known by his stage name Ewan MacColl, was an English folk singer."}]\n"""\n'
+        "Query 1: Ewan MacColl spouse wife\n"
+        'Context 1:\n"""\n'
+        '[{"title": "Peggy Seeger", "document": "Margaret Peggy Seeger (born June 17, 1935) is an American folksinger and was married to Ewan MacColl."}]\n"""\n'
+        "Answer: American\n\n"
         "### TASK ###\n"
         f"{history}\n\n"
-        "Step 1 (Facts):"
+        "Answer:"
     )
 
-    # Pass return_raw=True so Step 1-3 and 'Final Answer:' are not collapsed to the first line
+    # Use max_new_tokens=32 to match the direct answering setup in Systems 1-4
     raw_out = query_model(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        max_new_tokens=256,
+        max_new_tokens=32,
         return_raw=True,
     ).strip()
 
-    ans = _extract_final_answer(raw_out)
+    ans = _clean_direct_answer(raw_out)
     return ans, raw_out
 
 
@@ -233,10 +216,9 @@ def run_mini_batch(
     vectordb_collection: Collection,
     max_queries: int = 5,
 ) -> List[Dict[str, Any]]:
-    """Process one GPU shard of questions through initial retrieval, query planning, and answering."""
+    """Process one GPU shard of questions through initial retrieval, query planning, and direct answering."""
     tokenizer, model = gpu_worker
     if model.device.type == "cuda":
-        # Pin this worker thread to the specific GPU holding its model replica
         torch.cuda.set_device(model.device)
 
     out_rows: List[Dict[str, Any]] = []
@@ -268,7 +250,7 @@ def run_mini_batch(
             ctx = _format_hits_context(hits, seen_titles)
             follow_up_hops.append({"query": q, "context_str": ctx})
 
-        # Call 2: Reason across the full retrieval history and extract the final answer span
+        # Call 2: Directly extract the shortest complete answer span without CoT steps
         pred, raw_answer_output = get_final_answer(
             tokenizer=tokenizer,
             model=model,
@@ -298,7 +280,7 @@ def run_system_5c(
     vectordb_collection: Collection,
     max_queries: int = 5,
 ) -> List[Dict[str, Any]]:
-    """Split the evaluation batch evenly across available GPU workers and run System 5 in parallel."""
+    """Split the evaluation batch evenly across available GPU workers and run System 5c in parallel."""
     if not gpu_workers:
         raise ValueError("gpu_workers cannot be empty")
 

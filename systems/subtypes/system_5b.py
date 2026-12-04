@@ -219,7 +219,7 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        max_new_tokens=256,
+        max_new_tokens=384,
         return_raw=True,
     ).strip()
 
@@ -248,7 +248,7 @@ def run_mini_batch(
 
         # Step 1: Retrieve initial passages using the raw question (Context 0)
         with _DB_LOCK:
-            init_hits = search_passages(vectordb_collection, question) or []
+            init_hits = search_passages(collection=vectordb_collection, query=question, top_k=1) or []
         initial_context_str = _format_hits_context(init_hits, seen_titles)
 
         # Call 1: Inspect Context 0 and generate targeted queries for missing hops
@@ -264,7 +264,7 @@ def run_mini_batch(
         follow_up_hops: List[Dict[str, str]] = []
         for q in queries_used:
             with _DB_LOCK:
-                hits = search_passages(vectordb_collection, q) or []
+                hits = search_passages(collection=vectordb_collection, question=q, top_k=1) or []
             ctx = _format_hits_context(hits, seen_titles)
             follow_up_hops.append({"query": q, "context_str": ctx})
 
@@ -298,6 +298,7 @@ def run_system_5b(
     vectordb_collection: Collection,
     max_queries: int = 5,
 ) -> List[Dict[str, Any]]:
+    
     """Split the evaluation batch evenly across available GPU workers and run System 5 in parallel."""
     if not gpu_workers:
         raise ValueError("gpu_workers cannot be empty")
