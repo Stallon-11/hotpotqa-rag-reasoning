@@ -25,6 +25,7 @@ from systems.subtypes.system_5c import run_system_5c
 from systems.subtypes.system_5d import run_system_5d
 
 from src.vector_db import get_vector_collection
+from src.rag import Context_Filter
 
 
 def stage_model_to_local_disk(source_dir: str, target_dir: Path) -> str:
@@ -53,6 +54,7 @@ def process_batch(
     system_subtype: str,
     gpu_workers: Tuple[AutoTokenizer, Mistral3ForConditionalGeneration],
     vectordb_collection: Optional[Collection],
+    context_filter: Optional[Context_Filter]
 ) -> List[Dict[str, Any]]:
     if system == 1:
         return run_system_1(batch=batch, gpu_workers=gpu_workers)
@@ -106,13 +108,10 @@ def process_batch(
                 raise ValueError("system subtypes must be either a, b, c, d")
 
     elif system == 6:
-                return run_system_6(
-                    batch=batch,
-                    gpu_workers=gpu_workers,
-                    vectordb_collection=vectordb_collection,
-                )
+        return run_system_6(batch=batch, gpu_workers=gpu_workers, context_filter=context_filter)
+    
     else:
-        raise ValueError("system must have a value between 1 and 4!")
+        raise ValueError("system must have a value between 1 and 6!")
 
 
 def main(args: argparse.Namespace) -> None:
@@ -122,7 +121,8 @@ def main(args: argparse.Namespace) -> None:
 
     systems_to_run = args.systems if args.systems else [args.system]
     system_subtype = args.subtype.lower() if args.subtype else ""
-    needs_vectordb = any(s in (3, 4, 5, 6) for s in systems_to_run)
+    needs_vectordb = any(s in (3, 4, 5) for s in systems_to_run)
+    needs_context_filter = any(s in (6) for s in systems_to_run)
 
     if system_subtype == "":
         dataset = config_path.dev_file
@@ -131,6 +131,10 @@ def main(args: argparse.Namespace) -> None:
 
     vectordb_collection: Optional[Collection] = (
         get_vector_collection(config=config_vector) if needs_vectordb else None
+    )
+
+    context_filter: Optional[Context_Filter] = (
+        Context_Filter() if needs_context_filter else None
     )
 
     fast_base_model_dir = stage_model_to_local_disk(
@@ -143,6 +147,8 @@ def main(args: argparse.Namespace) -> None:
     )
 
     if system == 5:
+        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+    elif system == 6:
         model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
     else:
         model_directory_list = [fast_base_model_dir, fast_base_model_dir]
@@ -197,6 +203,7 @@ def main(args: argparse.Namespace) -> None:
                 system_subtype=system_subtype,
                 gpu_workers=gpu_workers,
                 vectordb_collection=vectordb_collection,
+                context_filter=context_filter
             )
             meta_data.save_batch_checkpoint(batch_idx=batch_idx, results=batch_results)
 
@@ -210,8 +217,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--system",
         type=int,
-        default=2,
-        help="Single system ID (1-5) to run.",
+        default=6,
+        help="Single system ID (1-6) to run.",
     )
 
     parser.add_argument(
