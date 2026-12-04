@@ -124,6 +124,11 @@ def main(args: argparse.Namespace) -> None:
     system_subtype = args.subtype.lower() if args.subtype else ""
     needs_vectordb = any(s in (3, 4, 5, 6) for s in systems_to_run)
 
+    if system_subtype == "":
+        dataset = config_path.dev_file
+    else:
+        dataset = config_path.ablation_file  
+
     vectordb_collection: Optional[Collection] = (
         get_vector_collection(config=config_vector) if needs_vectordb else None
     )
@@ -143,13 +148,11 @@ def main(args: argparse.Namespace) -> None:
         )
         model_directory_list[1] = fast_FT_model_dir
 
-        
-         
-
+   
     gpu_workers = get_gpu_workers(model_directory_list=model_directory_list)
     assert len(gpu_workers) > 0, "No CUDA GPUs found."
 
-    with open(config_path.dev_file, "r", encoding="utf-8") as f:
+    with open(dataset, "r", encoding="utf-8") as f:
         dev_data = json.load(f)
 
     for system in systems_to_run:
