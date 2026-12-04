@@ -1,20 +1,41 @@
-1. Dataset
-2. Notebooks
+1. dataset
+2. notebooks
 3. src
     1. __init__.py
     2. config.py
-    3. data_loader.py
-    4. retriever.py
-    5. reasoner.py
+    3. baseline_common.py
+    4. baseline_reasoning.py
+    5. ministral_generation.py
+    6. mistral_3_3b.py
+    7. vector_db.py
+    8. functions.py
+    9. checkpoints.py
+    10. classes/
+    11. systems/
 
-4. Scripts
-    1. evaluate.py
-    2. run_pipeline.py
+4. scripts
+    1. baseline_mistral_api.py
+    2. baseline_reasoning.py
+    3. run_ministral_reasoning.py
+    4. baseline_local.py
+    5. prepare_data.py
+    6. prepare_hard_subset.py
+    7. build_vector_db.py
+    8. download_datasets.py
+    9. download_mistral.py
+    10. evaluation.py
+    11. read_hotpot.py
+    12. run_pipeline.py
 
 5. outputs
-    1. predicitions.json
+    1. system_<id>.json
 
 6. requirements.txt
 7. README.md
 8. .env
-9. 
+9. data/splits
+10. prompts
+    1. reasoning_midV1.txt
+11. results/<run-id>
+12. tools
+    1. hotpot_evaluate_v1.py

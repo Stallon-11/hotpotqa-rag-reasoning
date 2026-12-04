@@ -18,10 +18,21 @@ When you reopen the terminal, run `.venv\Scripts\activate.bat` before using the 
 
 ## 2. Run an Experiment
 
+Run the commands from the project root. Experiment and data-preparation commands live in `scripts/`. The baselines share code in `src/`. The four experiment commands preview the request by default. Add `--execute` to run the chosen model.
+
+| Command | Purpose |
+| --- | --- |
+| `python -m scripts.baseline_mistral_api` | Answer questions directly with the Mistral API |
+| `python -m scripts.baseline_reasoning` | Generate structured reasoning with the Mistral API |
+| `python -m scripts.baseline_local` | Run the original DeepSeek API baseline |
+| `python -m scripts.run_ministral_reasoning --model-dir "path/to/checkpoint"` | Run a local Ministral checkpoint on a CUDA GPU |
+| `python -m scripts.prepare_data` | Download HotpotQA and write the evaluation data and training sample |
+| `python -m scripts.prepare_hard_subset` | Create a reproducible sample of hard training questions |
+
 The 200 training samples are already included. This command runs all 200 questions and **makes paid API calls**:
 
 ```cmd
-python baseline_mistral_api.py ^
+python -m scripts.baseline_mistral_api ^
   --model mistral-small-latest ^
   --data data/splits/local_train_hard_200_seed2026.json ^
   --limit 200 ^
@@ -48,7 +59,7 @@ Edit these arguments in the command above:
 To view the prompts:
 
 ```cmd
-python baseline_mistral_api.py --list-prompts
+python -m scripts.baseline_mistral_api --list-prompts
 ```
 
 ## 4. View Results and Resume

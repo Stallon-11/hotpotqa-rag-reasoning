@@ -5,16 +5,17 @@ from src.config import PathConfig
 
 
 class MetaData:
-    def __init__(self, system: int) -> None:
+    def __init__(self, system: int, subtype: str = "") -> None:
         if system < 1 or system > 5:
             raise ValueError("system must have a value between 1 and 5!")
 
         paths = PathConfig()
         self.system: int = system
+        self.subtype = subtype
         self.CHECK_POINT_DIRECTORY = paths.checkpoint_directory
         self.OUTPUT_DIRECTORY = paths.output_directory
-        self.META_DATA_PATH = self.CHECK_POINT_DIRECTORY / f"metadata_system_{self.system}.json"
-        self.BATCHES_PATH = self.CHECK_POINT_DIRECTORY / f"batches_system_{self.system}.json"
+        self.META_DATA_PATH = self.CHECK_POINT_DIRECTORY / f"metadata_system_{self.system}{self.subtype}.json"
+        self.BATCHES_PATH = self.CHECK_POINT_DIRECTORY / f"batches_system_{self.system}{self.subtype}.json"
 
         self.CHECK_POINT_DIRECTORY.mkdir(parents=True, exist_ok=True)
         self.OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
@@ -25,7 +26,7 @@ class MetaData:
         self._checkpoints: List[str] = []
 
     def get_checkpoint_filename(self, batch_idx: int) -> str:
-        return f"checkpoint_system_{self.system}_batch_{batch_idx}.json"
+        return f"checkpoint_system_{self.system}{self.subtype}_batch_{batch_idx}.json"
 
     def get_checkpoint_path(self, batch_idx: int) -> Any:
         return self.CHECK_POINT_DIRECTORY / self.get_checkpoint_filename(batch_idx)
@@ -118,7 +119,7 @@ class MetaData:
                 formatted_output["answer"][qid] = ans
                 formatted_output["sp"][qid] = sp
 
-        output_path = self.OUTPUT_DIRECTORY / f"system_{self.system}.json"
+        output_path = self.OUTPUT_DIRECTORY / f"system_{self.system}{self.subtype}.json"
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(formatted_output, f, indent=2, ensure_ascii=False)
 

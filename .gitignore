@@ -9,6 +9,9 @@ __pycache__/
 # chromadb
 chroma_db/
 
+#checkpoints
+checkpoints/
+
 # local llm
 Ministral-3-3B-Base-2512/
 Ministral-3-3B-Instruct-2512/
