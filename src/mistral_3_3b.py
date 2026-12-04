@@ -82,7 +82,7 @@ def get_gpu_workers(
         gpu_workers.append((tokenizer, model))
 
         if dual_gpu and len(model_directory_list) > 1:
-            model_directory = model_directory[1]
+            model_directory = model_directory_list[1]
 
     return gpu_workers
 

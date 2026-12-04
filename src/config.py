@@ -41,7 +41,8 @@ class PathConfig:
 
 @dataclass
 class VectorDBConfig:
-    db_path: Path = ROOT_DIRECTORY / "chroma_db"
+    # db_path: Path = ROOT_DIRECTORY / "chroma_db"
+    db_path: Path = Path("/tmp/chroma_db")
     collection_name: str = "hotpot_wiki"
     embedding_model: str = "all-MiniLM-L6-v2"
     batch_size: int = 500
