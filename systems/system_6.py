@@ -1,9 +1,11 @@
 """
     System 6: Open-Book LLM (Basic RAG)
 
-    [question] --> [Context] --> [LLM] --> prediction.json
-                     ^
-    [context ] ------|
+        |---------------------------------|
+        |                                 ∨
+    [question] --> [Context Filter] --> [LLM] --> prediction.json
+                          ^
+    [context ] -----------|
 
 """
 from concurrent.futures import ThreadPoolExecutor
