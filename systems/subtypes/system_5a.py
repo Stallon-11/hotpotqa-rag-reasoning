@@ -15,7 +15,6 @@ Pipeline flow per question:
                     [ LLM ]  <-- Call 2: 3-step CoT + self-verification -> Final Answer
 """
 import re
-from itertools import repeat
 from typing import Any, Dict, List, Set, Tuple
 
 import torch
@@ -28,6 +27,10 @@ from src.vector_db import search_passages
 
 GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
+_STEP_HEADER_RE = re.compile(
+    r"^(?:step\s*\d+(?:\s*\([^)]*\))?|facts|reasoning|verification|analysis)\s*:?\s*$",
+    flags=re.IGNORECASE,
+)
 
 
 def _format_hits_context(
@@ -89,24 +92,33 @@ def _parse_quoted_queries(
 
 
 def _extract_final_answer(raw_output: str) -> str:
-    """Pull the final answer span from the CoT output so reasoning text is not scored."""
+    """Pull the final answer span from the CoT output so reasoning text/headers are not scored."""
     if not raw_output:
         return ""
 
+    # 1. Look for an explicit 'Final Answer:' line
     match = re.search(r"Final Answer:\s*(.+)", raw_output, flags=re.IGNORECASE)
     if match:
         ans = match.group(1).splitlines()[0].strip()
-    else:
-        # Fallback if the model skipped the label and gave a direct short response
-        lines = [line.strip() for line in raw_output.splitlines() if line.strip()]
-        ans = re.sub(
-            r"^(Step\s*\d+|Reasoning|Verification|Answer)\s*:\s*",
+        ans = re.sub(r"^(?:Answer|Final Answer)\s*:\s*", "", ans, flags=re.IGNORECASE).strip()
+        ans = ans.strip("\"'` ").rstrip(".")
+        if ans and not _STEP_HEADER_RE.match(ans):
+            return ans
+
+    # 2. Fallback: walk backwards through lines and skip bare step/section headers
+    lines = [line.strip() for line in raw_output.splitlines() if line.strip()]
+    for line in reversed(lines):
+        cleaned = re.sub(
+            r"^(?:Step\s*\d+(?:\s*\([^)]*\))?|Reasoning|Verification|Facts|Answer)\s*:\s*",
             "",
-            lines[-1],
+            line,
             flags=re.IGNORECASE,
         ).strip()
+        cleaned = cleaned.strip("\"'` ").rstrip(".")
+        if cleaned and not _STEP_HEADER_RE.match(cleaned):
+            return cleaned
 
-    return ans.strip("\"'` ").rstrip(".")
+    return ""
 
 
 def make_queries(
@@ -190,20 +202,29 @@ def get_final_answer(
         "You are a precise multi-hop question answering analyst. Answer the Question using the "
         "retrieved passages below. Think step by step before giving the final answer.\n"
         "Follow this exact structure:\n"
-        "Step 1 (Facts): State the key facts found in the passages in 1 to 2 short sentences.\n"
-        "Step 2 (Reasoning): Connect the bridge entities or compare the facts in 1 to 2 short sentences.\n"
-        "Step 3 (Verification): Confirm the answer directly addresses the question in its shortest exact form.\n"
-        "Final Answer: Write strictly the shortest complete answer (an entity name, date, number, or "
-        "exact 'yes' or 'no' for yes/no questions). Write only the answer span on this line.\n\n"
-        "### EXAMPLE ###\n"
+        "Step 1 (Facts): State the key facts in 1 short sentence.\n"
+        "Step 2 (Reasoning): Connect the facts or compare entities in 1 short sentence.\n"
+        "Step 3 (Verification): Confirm the exact answer span.\n"
+        "Final Answer: Write ONLY the shortest exact answer (name, date, year, number, place, or "
+        "'yes'/'no'). Do NOT write a full sentence or explanation on this line.\n\n"
+        "### EXAMPLE 1 ###\n"
         'Question: """What nationality was James Henry Miller\'s wife?"""\n'
         'Context 0: [{"title": "Ewan MacColl", "document": "James Henry Miller (1915-1989), better known by his stage name Ewan MacColl, was an English folk singer."}]\n'
         'Query 1: "Ewan MacColl spouse wife"\n'
         'Context 1: [{"title": "Peggy Seeger", "document": "Margaret Peggy Seeger (born June 17, 1935) is an American folksinger and was married to Ewan MacColl."}]\n'
-        "Step 1 (Facts): James Henry Miller's stage name was Ewan MacColl, and he was married to Peggy Seeger.\n"
-        "Step 2 (Reasoning): Peggy Seeger is described as an American folksinger.\n"
-        "Step 3 (Verification): The question asks for her nationality, so the exact span is American.\n"
+        "Step 1 (Facts): James Henry Miller's stage name was Ewan MacColl, who was married to Peggy Seeger.\n"
+        "Step 2 (Reasoning): Peggy Seeger is an American folksinger.\n"
+        "Step 3 (Verification): The question asks for nationality, which is American.\n"
         "Final Answer: American\n\n"
+        "### EXAMPLE 2 ###\n"
+        'Question: """In what year was the author of The Bell Jar born?"""\n'
+        'Context 0: [{"title": "The Bell Jar", "document": "The Bell Jar is a novel by American writer Sylvia Plath."}]\n'
+        'Query 1: "Sylvia Plath born"\n'
+        'Context 1: [{"title": "Sylvia Plath", "document": "Sylvia Plath (October 27, 1932 – February 11, 1963) was an American poet and novelist."}]\n'
+        "Step 1 (Facts): Sylvia Plath wrote The Bell Jar and was born in 1932.\n"
+        "Step 2 (Reasoning): The requested year of birth is 1932.\n"
+        "Step 3 (Verification): 1932 is the exact year.\n"
+        "Final Answer: 1932\n\n"
         "### TASK ###\n"
         f"{history}\n\n"
         "Step 1 (Facts):"
@@ -214,13 +235,12 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        max_new_tokens=256,
+        max_new_tokens=384,
         return_raw=True,
     ).strip()
 
     ans = _extract_final_answer(raw_out)
     return ans, raw_out
-
 
 
 def run_system_5a(
