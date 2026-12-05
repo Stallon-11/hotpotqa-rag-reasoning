@@ -141,34 +141,39 @@ def main(args: argparse.Namespace) -> None:
         source_dir=config_path.mistral_3_3b_instruct_directory,
         target_dir=config_path.local_fast_instruct_model_directory,
     )
-    # fast_FT_model_dir = stage_model_to_local_disk(
-    #     source_dir=config_path.mistral_3_3b_FT_directory,
-    #     target_dir=config_path.local_fast_FT_model_directory,
-    # )
+    
 
     if args.system == 5:
+        fast_FT_model_dir = stage_model_to_local_disk(
+                source_dir=config_path.mistral_3_3b_FT_directory,
+                target_dir=config_path.local_fast_FT_model_directory,
+            )
         model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+
+        if system_subtype == "a":
+            # index 0: Base model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_base_model_dir, fast_FT_model_dir]
+        elif system_subtype == "b":
+            # index 0: Fine-Tuned Model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+        elif system_subtype == "c":
+            # index 0: Fine-Tuned Model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+        elif system_subtype == "d":
+            # index 0: Base model
+            # index 1: Base model
+            model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+
+
     elif args.system == 6:
-        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+        model_directory_list = [fast_base_model_dir, fast_base_model_dir]
     else:
         model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 
-    if system_subtype == "a":
-        # index 0: Base model
-        # index 1: Fine-Tuned Model
-         model_directory_list = [fast_base_model_dir, fast_FT_model_dir]
-    elif system_subtype == "b":
-        # index 0: Fine-Tuned Model
-        # index 1: Fine-Tuned Model
-        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
-    elif system_subtype == "c":
-        # index 0: Fine-Tuned Model
-        # index 1: Fine-Tuned Model
-        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
-    elif system_subtype == "d":
-        # index 0: Base model
-        # index 1: Base model
-        model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+    
         
         
 
