@@ -122,7 +122,7 @@ def main(args: argparse.Namespace) -> None:
     systems_to_run = args.systems if args.systems else [args.system]
     system_subtype = args.subtype.lower() if args.subtype else ""
     needs_vectordb = any(s in (3, 4, 5) for s in systems_to_run)
-    needs_context_filter = any(s in (6) for s in systems_to_run)
+    needs_context_filter = any(s in (6,) for s in systems_to_run)
 
     if system_subtype == "":
         dataset = config_path.dev_file
