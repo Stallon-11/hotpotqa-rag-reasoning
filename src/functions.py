@@ -77,3 +77,11 @@ def get_ablation_test(test: str):
         return ablation_test_prompt_cot
     else:
         return ablation_test_base
+
+
+def get_sp(context)-> List[str]:
+    sp = []
+    for ctxt in context:
+        sp.append(ctxt[0])
+    return sp
+
