@@ -74,15 +74,6 @@ def _process_mini_batch(
 
         context = context_filter.retrieve_passages(question=question, context=item.get("context", []))
 
-        if not isinstance(context, list) or any(
-            not isinstance(entry, (list, tuple)) or len(entry) != 2
-            for entry in context
-        ):
-            print(
-                f"[DEBUG] qid={qid} raw_ctx_type={type(item.get('context'))} "
-                f"filtered_type={type(context)} filtered_val={context!r}",
-                flush=True,
-            )
         
         context_str = _format_openbook_context(context)
 

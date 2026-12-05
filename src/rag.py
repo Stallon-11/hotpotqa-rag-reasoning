@@ -49,27 +49,30 @@ class Context_Filter:
         
         return score
 
-    def retrieve_passages(self, question: str, context: Any) -> List[List[Any]]:
-        if isinstance(context, dict):
-            passages = list(zip(context.get("title", []), context.get("sentences", [])))
-        else:
-            passages = context
+    def retrieve_passages(self, question: str, context: dict[str, Any] | list[Any]) -> list[list[Any]]:
+            if isinstance(context, dict):
+                passages = list(zip(context.get("title", []), context.get("sentences", [])))
+            else:
+                passages = context
 
-        question_embeddings = self._text_to_vector_embeddings(text=question)
+            question_embeddings = self._text_to_vector_embeddings(text=question)
 
-        scored_passages = [
-            (
-                self._get_rank_score(
-                    question_embeddings=question_embeddings,
-                    facts=passage[1],
-                ),
-                [passage[0], passage[1]],
-            )
-            for passage in passages
-        ]
+            scored_passages = [
+                (
+                    self._get_rank_score(
+                        question_embeddings=question_embeddings,
+                        facts=sentences,
+                    ),
+                    [title, sentences],
+                )
+                for title, sentences in passages
+            ]
 
-        scored_passages.sort(key=lambda item: item[0], reverse=True)
-        return [passage for _, passage in scored_passages[:self.top_k]]
+            scored_passages.sort(key=lambda item: item[0], reverse=True)
+
+            # Returns top_k items as [title, sentences]
+            return [passage for _, passage in scored_passages[:self.top_k]]
+
 
 if __name__ == "__main__":
     context_filter = Context_Filter()
