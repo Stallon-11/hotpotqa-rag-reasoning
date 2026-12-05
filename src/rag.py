@@ -41,7 +41,7 @@ class Context_Filter:
 
         elif self.ranking_metric == "random":
             score = random.uniform(0.0, 1.0)
-            
+
         elif self.ranking_metric == "mean":
             score = float( sum(similarities) / len(similarities))
         else:
@@ -49,7 +49,12 @@ class Context_Filter:
         
         return score
 
-    def retrieve_passages(self, question: str, context: List[List[str | List[str]]]) -> List[List[str | List[str]]]:
+    def retrieve_passages(self, question: str, context: Any) -> List[List[Any]]:
+        if isinstance(context, dict):
+            passages = list(zip(context.get("title", []), context.get("sentences", [])))
+        else:
+            passages = context
+
         question_embeddings = self._text_to_vector_embeddings(text=question)
 
         scored_passages = [
@@ -58,14 +63,12 @@ class Context_Filter:
                     question_embeddings=question_embeddings,
                     facts=passage[1],
                 ),
-                passage,
+                [passage[0], passage[1]],
             )
-            for passage in context
+            for passage in passages
         ]
 
         scored_passages.sort(key=lambda item: item[0], reverse=True)
-
-        # Returns the top_k [title, facts] entries matching your return type hint
         return [passage for _, passage in scored_passages[:self.top_k]]
 
 if __name__ == "__main__":
