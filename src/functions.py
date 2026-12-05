@@ -1,4 +1,5 @@
 from typing import List, Dict, Any
+from ablation_tests.ablation import *
 
 def split_batch(batch: List[Dict[str, Any]], n_mini_batches: int) -> List[List[Dict[str, Any]]]:
 
@@ -35,3 +36,23 @@ def create_batches(data: List[Dict[str, Any]], batch_size: int) -> List[List[Dic
         batches.append(new_batch)
     return batches
 
+def get_ablation_test(test: str):
+
+    if test == "a":
+        return ablation_test_top_k_1
+    elif test == "b":
+        return ablation_test_base # top_k = 3
+    elif test == "c":
+        return ablation_test_top_k_5
+    elif test == "d":
+        return ablation_test_top_k_10
+    elif test == "e":
+        return ablation_test_ranking_metric_random
+    elif test == "f":
+        return ablation_test_ranking_metric_mean
+    elif test == "g":
+        return ablation_test_llm_fine_tuned
+    elif test == "h":
+        return ablation_test_prompt_cot
+    else:
+        return ablation_test_base
