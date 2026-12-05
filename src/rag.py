@@ -1,3 +1,4 @@
+import random
 from typing import Any, List
 from sentence_transformers import SentenceTransformer, util
 
@@ -5,7 +6,17 @@ from sentence_transformers import SentenceTransformer, util
 class Context_Filter:
     def __init__(self):
         self.model = SentenceTransformer("all-MiniLM-L6-v2")
+        self.top_k: int = 3
+        self.ranking_metric: str = "max"
+        self.allowed_ranking_metric = ["max", "mean", "random"]
 
+    def configure(self, top_k: int | None = None, ranking_metric: str | None = None):
+      if top_k is not None:
+        self.top_k = top_k
+        if ranking_metric is not None:
+          normalised = ranking_metric.strip().lower()
+          self.ranking_metric = normalised if normalised in self.allowed_ranking_metric else "max"
+            
     def _text_to_vector_embeddings(self, text: str) -> Any:
         return self.model.encode(text, convert_to_tensor=True)
 
@@ -25,9 +36,20 @@ class Context_Filter:
             sentence_embeddings=facts_embeddings,
         )
         # Score by the single best-matching sentence in the passage
-        return max(similarities)
+        if self.ranking_metric == "max":
+            score = max(similarities)
 
-    def retrieve_passages(self, question: str, context: List[List[str | List[str]]], top_k: int = 3) -> List[List[str | List[str]]]:
+        elif self.ranking_metric == "random":
+            score = random.uniform(0.0, 1.0)
+            
+        elif self.ranking_metric == "mean":
+            score = float( sum(similarities) / len(similarities))
+        else:
+            score = max(similarities)
+        
+        return score
+
+    def retrieve_passages(self, question: str, context: List[List[str | List[str]]]) -> List[List[str | List[str]]]:
         question_embeddings = self._text_to_vector_embeddings(text=question)
 
         scored_passages = [
@@ -44,7 +66,7 @@ class Context_Filter:
         scored_passages.sort(key=lambda item: item[0], reverse=True)
 
         # Returns the top_k [title, facts] entries matching your return type hint
-        return [passage for _, passage in scored_passages[:top_k]]
+        return [passage for _, passage in scored_passages[:self.top_k]]
 
 if __name__ == "__main__":
     context_filter = Context_Filter()
