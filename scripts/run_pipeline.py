@@ -237,7 +237,7 @@ if __name__ == "__main__":
             "--subtype",
             type=str,
             default="",
-            help="Single system subtypes to run. (a, b, c, d)",
+            help="Single system subtypes to run. (a, b, c, d, e, f, g, h)",
         )
 
 
