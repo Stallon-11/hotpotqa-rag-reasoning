@@ -6,8 +6,6 @@ from src.config import PathConfig
 
 class MetaData:
     def __init__(self, system: int, subtype: str = "") -> None:
-        # if system < 1 or system > 6:
-        #     raise ValueError("system must have a value between 1 and 5!")
 
         paths = PathConfig()
         self.system: int = system
