@@ -125,13 +125,13 @@ def main(args: argparse.Namespace) -> None:
         source_dir=config_path.mistral_3_3b_instruct_directory,
         target_dir=config_path.local_fast_instruct_model_directory,
     )
-    
+    fast_FT_model_dir = stage_model_to_local_disk(
+        source_dir=config_path.mistral_3_3b_FT_directory,
+        target_dir=config_path.local_fast_FT_model_directory,
+    )
 
     if args.system == 5:
-        fast_FT_model_dir = stage_model_to_local_disk(
-                source_dir=config_path.mistral_3_3b_FT_directory,
-                target_dir=config_path.local_fast_FT_model_directory,
-            )
+
         model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
 
         if system_subtype == "a":
