@@ -25,22 +25,26 @@ GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 FINAL_ANSWER_RE = re.compile(
     r"(?im)^[\t *>-]*final_answer\s*:\s*(.+?)\s*$"
 )
-def extract_final_answer(text: str) -> str | None:
+def extract_final_answer(text: str, prompt_format: str = "direct") -> str | None:
     if not text:
         return None
 
     matches = FINAL_ANSWER_RE.findall(text)
-    if not matches:
-        return None
+    if matches:
+        answer = matches[-1].strip()
+    elif prompt_format == "direct":
+        # Direct mode has no label: take the first non-empty line
+        lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
+        if not lines:
+            return None
+        answer = re.sub(r"(?i)^answer\s*:\s*", "", lines[0])
+    else:
+        return None  # CoT without a final_answer label: genuinely failed
 
-    answer = matches[-1].strip()
-
-    # Strip surrounding quotes if the model wrapped the answer in "..." or '...'
     if len(answer) >= 2 and answer[0] == answer[-1] and answer[0] in ('"', "'"):
         answer = answer[1:-1].strip()
 
-    answer = answer.rstrip(".")
-    return answer.strip() or None
+    return answer.rstrip(".").strip() or None
 
 def _format_openbook_context(context: Any) -> str:
     if isinstance(context, dict):
@@ -114,13 +118,13 @@ def _process_mini_batch(
             return_raw=True
         )
 
-        predicted_answer = extract_final_answer(predicted_raw_answer)
+        predicted_answer = extract_final_answer(text=predicted_raw_answer, prompt_format=prompt_format)
         sp = get_sp(context=context)
 
         results.append(
             {
                 "id": qid,
-                "predicted_answer": predicted_answer,
+                "predicted_answer": predicted_answer ,
                 "sp": sp if sp else [],
                 # for future debugging
                 "context": context,
