@@ -124,7 +124,7 @@ def _process_mini_batch(
         results.append(
             {
                 "id": qid,
-                "predicted_answer": predicted_answer ,
+                "predicted_answer": predicted_answer if predicted_answer else "",
                 "sp": sp if sp else [],
                 # for future debugging
                 "context": context,
