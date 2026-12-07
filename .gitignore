@@ -9,6 +9,9 @@ __pycache__/
 # chromadb
 chroma_db/
 
+# dataset
+dataset/
+
 #checkpoints
 checkpoints/
 
