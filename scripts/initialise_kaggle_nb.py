@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from src.config import PathConfig
+from src.config import PathConfig, VectorDBConfig
 from scripts.download_datasets import main as download_dataset_main
 
 
@@ -27,42 +27,66 @@ def stage_input_files(source_dir: str | Path, target_dir: str | Path) -> bool:
 
 def main() -> None:
     path_config = PathConfig()
+    # vectordb_config = VectorDBConfig()
 
-    # Datasets
-    datasets = [
-        "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-500-v1",
-        "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-v1",
-        "/kaggle/input/datasets/stallonfernandes/hotpot-dev-distractor-v1",
-    ]
-    output_ds = [
-        path_config.ablation_file,
-        path_config.train_file,
-        path_config.dev_file,
-    ]
+    # datasets
+    kaggle_ablation_file = "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-500-v1"
+    kaggle_train_file = "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-v1"
+    kaggle_dev_file = "/kaggle/input/datasets/stallonfernandes/hotpot-dev-distractor-v1"
 
-    assert len(datasets) == len(output_ds), "Dataset source/target count mismatch!"
+    datasets = [kaggle_ablation_file, kaggle_train_file, kaggle_dev_file]
+    output_ds = [path_config.ablation_file, path_config.train_file, path_config.dev_file]
 
-    for src_dir, target_dir in zip(datasets, output_ds):
-        if not stage_input_files(source_dir=src_dir, target_dir=target_dir):
-            print("[STAGE] Kaggle dataset not found. Falling back to download script...")
+    if len(datasets) != len(output_ds):
+        print("Missing Datasets !")
+
+    for i in range(len(datasets)):
+        src_dir = datasets[i]
+        target_dir = output_ds[i]
+
+        status = stage_input_files(
+            source_dir=src_dir,
+            target_dir=target_dir
+        )
+
+        if status == False:
             download_dataset_main()
             break
 
-    # LLMs
-    kaggle_llm_paths = [
-        "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512",
-        "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000",
-    ]
-    output_llm_paths = [
-        path_config.local_fast_instruct_model_directory,
-        path_config.local_fast_FT_model_directory,
-    ]
+    # Compiled Vector DB
+    # kaggle_vector_db_path = "/kaggle/input/datasets/stallonfernandes/hotpotqa-chroma-db"
+    #
+    # status = stage_input_files(
+    #     source_dir=kaggle_vector_db_path,
+    #     target_dir=vectordb_config.db_path
+    # )
+    #
+    # if status == False:
+    #     print(f"STAGING FAILED! : Please make sure that you imported :{kaggle_vector_db_path}")
 
-    assert len(kaggle_llm_paths) == len(output_llm_paths), "LLM source/target count mismatch!"
+    # ministral-3-3b-instruct-2512
+    kaggle_mistral_3_3b_instruct_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512"
 
-    for src_dir, target_dir in zip(kaggle_llm_paths, output_llm_paths):
-        if not stage_input_files(source_dir=src_dir, target_dir=target_dir):
-            print(f"STAGING FAILED! Please make sure that you imported: {src_dir}")
+    # ministral-3-3b-hotpotqa-bf16-90000
+    kaggle_mistral_3_3b_FT_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000"
+
+    kaggle_llm_paths = [kaggle_mistral_3_3b_instruct_path, kaggle_mistral_3_3b_FT_path]
+    output_llm_paths = [path_config.local_fast_instruct_model_directory, path_config.local_fast_FT_model_directory]
+
+    if len(kaggle_llm_paths) != len(output_llm_paths):
+        print("Missing LLM Files !")
+
+    for i in range(len(kaggle_llm_paths)):
+        src_dir = kaggle_llm_paths[i]
+        target_dir = output_llm_paths[i]
+
+        status = stage_input_files(
+            source_dir=src_dir,
+            target_dir=target_dir
+        )
+
+        if status == False:
+            print(f"STAGING FAILED! : Please make sure that you imported :{src_dir}")
 
 
 if __name__ == "__main__":
