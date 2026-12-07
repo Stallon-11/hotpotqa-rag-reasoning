@@ -8,20 +8,27 @@ from src.config import PathConfig
 def save_dataset(dataset: List[Any], file_path: Path) -> None:
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(dataset, f, indent=2)
-    print(f"SAVED DATASET TO {file_path.resolve()}")
+    print(f"SAVED DATASET TO {file_path.resolve()} ({len(dataset)} examples)")
 
 
 def main() -> None:
-    config_path = PathConfig() 
-    ds = load_dataset("hotpotqa/hotpot_qa", "fullwiki")
+    config_path = PathConfig()
+    # Load the distractor configuration
+    ds = load_dataset("hotpotqa/hotpot_qa", "distractor")
 
     config_path.dataset_directory.mkdir(parents=True, exist_ok=True)
 
-    train_dataset = [dict(row) for row in ds["train"].select(range(500))]
-    save_dataset(dataset=train_dataset, file_path=config_path.train_file)
+    # First 500 training examples (for the System 6 ablation experiments)
+    train_subset = [dict(row) for row in ds["train"].select(range(500))]
+    save_dataset(dataset=train_subset, file_path=config_path.ablation_file)
 
-    dev_full_dataset = [dict(row) for row in ds["validation"]]
-    save_dataset(dataset=dev_full_dataset, file_path=config_path.huggingface_dev_file)
+    # Full training split (needed to build the pooled Vector DB across train + validation)
+    full_train_dataset = [dict(row) for row in ds["train"]]
+    save_dataset(dataset=full_train_dataset, file_path=config_path.train_file)
+
+    # Validation (Dev) split in distractor configuration
+    dev_dataset = [dict(row) for row in ds["validation"]]
+    save_dataset(dataset=dev_dataset, file_path=config_path.dev_file)
 
 
 if __name__ == "__main__":
