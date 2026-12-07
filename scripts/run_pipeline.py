@@ -1,7 +1,6 @@
 import argparse
 import json
-import shutil
-from pathlib import Path
+
 from typing import Any, Dict, List, Optional, Tuple
 
 from chromadb import Collection
@@ -9,7 +8,7 @@ from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
 from src.classes.metadata import MetaData
 from src.config import PathConfig, PipelineConfig, VectorDBConfig
-from src.functions import create_batches
+from src.functions import create_batches, get_ablation_test, stage_model_to_local_disk
 from src.mistral_3_3b import get_gpu_workers
 from systems.system_1 import run_system_1
 from systems.system_2 import run_system_2
@@ -25,26 +24,11 @@ from systems.subtypes.system_5c import run_system_5c
 from systems.subtypes.system_5d import run_system_5d
 
 from src.vector_db import get_vector_collection
+from src.rag import Context_Filter
 
 
-def stage_model_to_local_disk(source_dir: str, target_dir: Path) -> str:
-    src = Path(source_dir)
-    if not src.exists():
-        raise FileNotFoundError(
-            f"Model directory not found at '{src}'. Attach the Mistral dataset in Kaggle 'Add Input'."
-        )
-    # Only copy if running from slow /kaggle/input mount and not already staged
-    if str(src).startswith("/kaggle/input"):
-        if not (target_dir / "config.json").exists():
-            print(f"[STAGE] Copying model weights from {src} to {target_dir} for fast loading...")
-            target_dir.mkdir(parents=True, exist_ok=True)
-            for item in src.iterdir():
-                dest = target_dir / item.name
-                if item.is_file() and not dest.exists():
-                    shutil.copy2(item, dest)
-            print("[STAGE] Model copy complete.")
-        return str(target_dir)
-    return str(src)
+
+
 
 
 def process_batch(
@@ -53,6 +37,8 @@ def process_batch(
     system_subtype: str,
     gpu_workers: Tuple[AutoTokenizer, Mistral3ForConditionalGeneration],
     vectordb_collection: Optional[Collection],
+    context_filter: Optional[Context_Filter],
+    prompt_format: str
 ) -> List[Dict[str, Any]]:
     if system == 1:
         return run_system_1(batch=batch, gpu_workers=gpu_workers)
@@ -106,13 +92,10 @@ def process_batch(
                 raise ValueError("system subtypes must be either a, b, c, d")
 
     elif system == 6:
-                return run_system_6(
-                    batch=batch,
-                    gpu_workers=gpu_workers,
-                    vectordb_collection=vectordb_collection,
-                )
+        return run_system_6(batch=batch, gpu_workers=gpu_workers, context_filter=context_filter, prompt_format=prompt_format)
+    
     else:
-        raise ValueError("system must have a value between 1 and 4!")
+        raise ValueError("system must have a value between 1 and 6!")
 
 
 def main(args: argparse.Namespace) -> None:
@@ -122,7 +105,8 @@ def main(args: argparse.Namespace) -> None:
 
     systems_to_run = args.systems if args.systems else [args.system]
     system_subtype = args.subtype.lower() if args.subtype else ""
-    needs_vectordb = any(s in (3, 4, 5, 6) for s in systems_to_run)
+    needs_vectordb = any(s in (3, 4, 5) for s in systems_to_run)
+    needs_context_filter = any(s in (6,) for s in systems_to_run)
 
     if system_subtype == "":
         dataset = config_path.dev_file
@@ -131,6 +115,10 @@ def main(args: argparse.Namespace) -> None:
 
     vectordb_collection: Optional[Collection] = (
         get_vector_collection(config=config_vector) if needs_vectordb else None
+    )
+
+    context_filter: Optional[Context_Filter] = (
+        Context_Filter() if needs_context_filter else None
     )
 
     fast_base_model_dir = stage_model_to_local_disk(
@@ -142,27 +130,56 @@ def main(args: argparse.Namespace) -> None:
         target_dir=config_path.local_fast_FT_model_directory,
     )
 
-    if system == 5:
+    if args.system == 5:
+
         model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+
+        if system_subtype == "a":
+            # index 0: Base model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_base_model_dir, fast_FT_model_dir]
+        elif system_subtype == "b":
+            # index 0: Fine-Tuned Model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+        elif system_subtype == "c":
+            # index 0: Fine-Tuned Model
+            # index 1: Fine-Tuned Model
+            model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+        elif system_subtype == "d":
+            # index 0: Base model
+            # index 1: Base model
+            model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+
+
+    elif args.system == 6:
+        model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+        if system_subtype != "":
+            ablation_config = get_ablation_test(test=system_subtype)
+
+            top_k = ablation_config["top_k"]
+            ranking_metric = ablation_config["ranking_metric"]
+            llm = ablation_config["llm"]
+            
+            prompt_method = ablation_config["prompt"]
+
+            context_filter.configure(
+                top_k=top_k,
+                ranking_metric=ranking_metric
+            )
+
+            if llm == "base":
+                model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+            elif llm == "fine_tuned":
+                model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
+
+
+
+        
     else:
         model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 
-    if system_subtype == "a":
-        # index 0: Base model
-        # index 1: Fine-Tuned Model
-         model_directory_list = [fast_base_model_dir, fast_FT_model_dir]
-    elif system_subtype == "b":
-        # index 0: Fine-Tuned Model
-        # index 1: Fine-Tuned Model
-        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
-    elif system_subtype == "c":
-        # index 0: Fine-Tuned Model
-        # index 1: Fine-Tuned Model
-        model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
-    elif system_subtype == "d":
-        # index 0: Base model
-        # index 1: Base model
-        model_directory_list = [fast_base_model_dir, fast_base_model_dir]
+    
         
         
 
@@ -197,6 +214,8 @@ def main(args: argparse.Namespace) -> None:
                 system_subtype=system_subtype,
                 gpu_workers=gpu_workers,
                 vectordb_collection=vectordb_collection,
+                context_filter=context_filter,
+                prompt_format=prompt_method
             )
             meta_data.save_batch_checkpoint(batch_idx=batch_idx, results=batch_results)
 
@@ -210,15 +229,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--system",
         type=int,
-        default=2,
-        help="Single system ID (1-5) to run.",
+        default=6,
+        help="Single system ID (1-6) to run.",
     )
 
     parser.add_argument(
             "--subtype",
             type=str,
             default="",
-            help="Single system subtypes to run. (a, b, c, d)",
+            help="Single system subtypes to run. (a, b, c, d, e, f, g, h)",
         )
 
 
