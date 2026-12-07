@@ -11,11 +11,10 @@ class PathConfig:
     output_directory: Path = ROOT_DIRECTORY / "outputs"
     checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints"
 
-    train_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_v1.json"
-    dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_v1.json"
-    ablation_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_v1.json"
+    train_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_distractor_v1.json"
+    dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_distractor_v1.json"
+    ablation_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_train_distractor_500_v1.json"
 
-    huggingface_dev_file: Path = ROOT_DIRECTORY / "dataset" / "hotpot_dev_fullwiki_hg.json"
     predictions_file: Path = ROOT_DIRECTORY / "outputs" / "dev_predictions.json"
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
