@@ -177,6 +177,7 @@ def main(args: argparse.Namespace) -> None:
 
         
     else:
+        prompt_method  = "direct"
         model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 
     
