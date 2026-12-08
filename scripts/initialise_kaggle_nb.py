@@ -8,11 +8,23 @@ def stage_input_files(source_dir: str | Path, target_dir: str | Path) -> bool:
     src = Path(source_dir)
     target = Path(target_dir)
 
+    if target.exists() and target.is_dir() and target.suffix == ".json":
+        shutil.rmtree(target)
+
     if target.exists():
         return True
 
     if not src.exists():
         return False
+
+    if src.is_dir() and target.suffix == ".json":
+        nested_file = src / target.name
+        if nested_file.is_file():
+            src = nested_file
+        else:
+            json_files = list(src.glob("*.json"))
+            if len(json_files) == 1:
+                src = json_files[0]
 
     print(f"[STAGE] Copying from {src} to {target}...")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -25,10 +37,7 @@ def stage_input_files(source_dir: str | Path, target_dir: str | Path) -> bool:
     return target.exists()
 
 
-def main() -> None:
-    path_config = PathConfig()
-    # vectordb_config = VectorDBConfig()
-
+def stage_datasets(path_config: PathConfig):
     # datasets
     kaggle_ablation_file = "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-500-v1"
     kaggle_train_file = "/kaggle/input/datasets/stallonfernandes/hotpot-train-distractor-v1"
@@ -53,40 +62,48 @@ def main() -> None:
             download_dataset_main()
             break
 
+def stage_vector_db(vectordb_config: VectorDBConfig):
     # Compiled Vector DB
-    # kaggle_vector_db_path = "/kaggle/input/datasets/stallonfernandes/hotpotqa-chroma-db"
-    #
-    # status = stage_input_files(
-    #     source_dir=kaggle_vector_db_path,
-    #     target_dir=vectordb_config.db_path
-    # )
-    #
-    # if status == False:
-    #     print(f"STAGING FAILED! : Please make sure that you imported :{kaggle_vector_db_path}")
+    kaggle_vector_db_path = "/kaggle/input/datasets/stallonfernandes/hotpotqa-chroma-db"
+    
+    status = stage_input_files(
+        source_dir=kaggle_vector_db_path,
+        target_dir=vectordb_config.db_path
+    )
+    
+    if status == False:
+        print(f"STAGING FAILED! : Please make sure that you imported :{kaggle_vector_db_path}")
 
-    # ministral-3-3b-instruct-2512
-    kaggle_mistral_3_3b_instruct_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512"
 
-    # ministral-3-3b-hotpotqa-bf16-90000
-    kaggle_mistral_3_3b_FT_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000"
 
-    kaggle_llm_paths = [kaggle_mistral_3_3b_instruct_path, kaggle_mistral_3_3b_FT_path]
-    output_llm_paths = [path_config.local_fast_instruct_model_directory, path_config.local_fast_FT_model_directory]
 
-    if len(kaggle_llm_paths) != len(output_llm_paths):
-        print("Missing LLM Files !")
+def main() -> None:
+    path_config = PathConfig()
+    vectordb_config = VectorDBConfig()
 
-    for i in range(len(kaggle_llm_paths)):
-        src_dir = kaggle_llm_paths[i]
-        target_dir = output_llm_paths[i]
+    # # ministral-3-3b-instruct-2512
+    # kaggle_mistral_3_3b_instruct_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512"
 
-        status = stage_input_files(
-            source_dir=src_dir,
-            target_dir=target_dir
-        )
+    # # ministral-3-3b-hotpotqa-bf16-90000
+    # kaggle_mistral_3_3b_FT_path = "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000"
 
-        if status == False:
-            print(f"STAGING FAILED! : Please make sure that you imported :{src_dir}")
+    # kaggle_llm_paths = [kaggle_mistral_3_3b_instruct_path, kaggle_mistral_3_3b_FT_path]
+    # output_llm_paths = [path_config.local_fast_instruct_model_directory, path_config.local_fast_FT_model_directory]
+
+    # if len(kaggle_llm_paths) != len(output_llm_paths):
+    #     print("Missing LLM Files !")
+
+    # for i in range(len(kaggle_llm_paths)):
+    #     src_dir = kaggle_llm_paths[i]
+    #     target_dir = output_llm_paths[i]
+
+    #     status = stage_input_files(
+    #         source_dir=src_dir,
+    #         target_dir=target_dir
+    #     )
+
+    #     if status == False:
+    #         print(f"STAGING FAILED! : Please make sure that you imported :{src_dir}")
 
 
 if __name__ == "__main__":
