@@ -9,6 +9,7 @@ ROOT_DIRECTORY = Path(__file__).resolve().parent.parent
 class PathConfig:
     # dataset_directory: Path = ROOT_DIRECTORY / "dataset"
     dataset_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")
+    
     output_directory: Path = ROOT_DIRECTORY / "outputs"
     checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints"
 
@@ -41,8 +42,8 @@ class PathConfig:
 
 @dataclass
 class VectorDBConfig:
-    db_path: Path = ROOT_DIRECTORY / "chroma_db"
-    # db_path: Path = Path("/tmp/chroma_db")
+    # db_path: Path = ROOT_DIRECTORY / "chroma_db"
+    db_path: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-vector-db")
     collection_name: str = "hotpot_wiki"
     embedding_model: str = "all-MiniLM-L6-v2"
     batch_size: int = 500
