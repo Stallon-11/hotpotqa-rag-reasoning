@@ -130,8 +130,10 @@ def main(args: argparse.Namespace) -> None:
         target_dir=config_path.local_fast_FT_model_directory,
     )
 
-    if args.system == 5:
+    prompt_method = "direct"
+    model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 
+    if 5 in systems_to_run:
         model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
 
         if system_subtype == "a":
@@ -151,8 +153,7 @@ def main(args: argparse.Namespace) -> None:
             # index 1: Base model
             model_directory_list = [fast_base_model_dir, fast_base_model_dir]
 
-
-    elif args.system == 6:
+    elif 6 in systems_to_run:
         model_directory_list = [fast_base_model_dir, fast_base_model_dir]
         if system_subtype != "":
             ablation_config = get_ablation_test(test=system_subtype)
@@ -160,8 +161,7 @@ def main(args: argparse.Namespace) -> None:
             top_k = ablation_config["top_k"]
             ranking_metric = ablation_config["ranking_metric"]
             llm = ablation_config["llm"]
-            
-            prompt_method = ablation_config["prompt"]
+            prompt_method = ablation_config.get("prompt", "direct")
 
             context_filter.configure(
                 top_k=top_k,
@@ -172,15 +172,6 @@ def main(args: argparse.Namespace) -> None:
                 model_directory_list = [fast_base_model_dir, fast_base_model_dir]
             elif llm == "fine_tuned":
                 model_directory_list = [fast_FT_model_dir, fast_FT_model_dir]
-
-
-
-        
-    else:
-        prompt_method  = "direct"
-        model_directory_list = [fast_base_model_dir, fast_base_model_dir]
-
-    
         
         
 
