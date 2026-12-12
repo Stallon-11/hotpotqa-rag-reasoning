@@ -8,7 +8,7 @@ from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
 from src.classes.metadata import MetaData
 from src.config import PathConfig, PipelineConfig, VectorDBConfig
-from src.functions import create_batches, get_ablation_test, stage_model_to_local_disk
+from src.functions import create_batches, get_ablation_test, stage_model_to_local_disk, stage_vector_db
 from src.mistral_3_3b import get_gpu_workers
 from systems.system_1 import run_system_1
 from systems.system_2 import run_system_2
@@ -111,11 +111,14 @@ def main(args: argparse.Namespace) -> None:
     if system_subtype == "":
         dataset = config_path.dev_file
     else:
-        dataset = config_path.ablation_file  
+        dataset = config_path.ablation_file
 
-    vectordb_collection: Optional[Collection] = (
-        get_vector_collection(config=config_vector) if needs_vectordb else None
-    )
+     
+    vectordb_collection: Optional[Collection] = None
+    if needs_vectordb:
+        stage_vector_db(config_vector)
+        vectordb_collection = get_vector_collection(config=config_vector)
+
 
     context_filter: Optional[Context_Filter] = (
         Context_Filter() if needs_context_filter else None
