@@ -35,7 +35,7 @@ GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 _DB_LOCK = threading.Lock()
 
 FINAL_ANSWER_RE = re.compile(
-    r"(?im)^[\t *>-]*final_answer\s*:\s*(.+?)\s*$"
+    r"(?im)^[\t *>-]*(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*(.+?)\s*$"
 )
 
 
@@ -46,17 +46,23 @@ def extract_final_answer(text: str, prompt_format: str = "CoT") -> str:
     matches = FINAL_ANSWER_RE.findall(text)
     if matches:
         answer = matches[-1].strip()
-    elif prompt_format == "direct":
-        lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
-        if not lines:
-            return ""
-        answer = re.sub(r"(?i)^answer\s*:\s*", "", lines[0])
     else:
-        return ""  # CoT without a final_answer label: genuinely failed
+        # Handle 'final_answer:\n<answer>' when the answer is placed on the next line
+        multiline = re.search(
+            r"(?im)^[\t *>-]*(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*\n+\s*(.+?)\s*$",
+            text,
+        )
+        if multiline:
+            answer = multiline.group(1).strip()
+        elif prompt_format == "direct":
+            lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
+            if not lines:
+                return ""
+            answer = re.sub(r"(?i)^answer\s*:\s*", "", lines[0])
+        else:
+            return ""
 
-    if len(answer) >= 2 and answer[0] == answer[-1] and answer[0] in ('"', "'"):
-        answer = answer[1:-1].strip()
-
+    answer = answer.strip("*\"'` ")
     return answer.rstrip(".").strip()
 
 
