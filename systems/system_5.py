@@ -33,9 +33,10 @@ GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
 # Guard ChromaDB reads across worker threads
 _DB_LOCK = threading.Lock()
+_LOGGED_SAMPLE = False
 
 FINAL_ANSWER_RE = re.compile(
-    r"(?im)^[\t *>-]*(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*(.+?)\s*$"
+    r"(?im)[\t *>-]*(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*(.+?)\s*$"
 )
 
 
@@ -47,20 +48,20 @@ def extract_final_answer(text: str, prompt_format: str = "CoT") -> str:
     if matches:
         answer = matches[-1].strip()
     else:
-        # Handle 'final_answer:\n<answer>' when the answer is placed on the next line
+        # Handle 'final_answer:\n<answer>' when placed on the following line
         multiline = re.search(
-            r"(?im)^[\t *>-]*(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*\n+\s*(.+?)\s*$",
+            r"(?im)(?:final[\s_]+answer|answer)\s*\**\s*:\s*\**\s*\n+\s*(.+?)\s*$",
             text,
         )
         if multiline:
             answer = multiline.group(1).strip()
-        elif prompt_format == "direct":
+        elif prompt_format == "direct" or "step 1" not in text.lower():
             lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
-            if not lines:
+            if not lines or len(lines[0]) > 150:
                 return ""
             answer = re.sub(r"(?i)^answer\s*:\s*", "", lines[0])
         else:
-            return ""
+            return ""  # CoT truncated before final_answer: avoid leaking reasoning steps
 
     answer = answer.strip("*\"'` ")
     return answer.rstrip(".").strip()
@@ -69,18 +70,26 @@ def extract_final_answer(text: str, prompt_format: str = "CoT") -> str:
 def _format_hits_context(
     hits: List[Dict[str, Any]],
     seen_titles: Set[str],
+    max_hits: int = 3,
+    max_doc_chars: int = 1200,
 ) -> str:
     trimmed = []
     for h in hits:
         title = h.get("title", "")
         if title and title not in seen_titles:
             seen_titles.add(title)
-            trimmed.append({"title": title, "document": h.get("document", "")})
+            doc = (h.get("document", "") or "")[:max_doc_chars]
+            trimmed.append({"title": title, "document": doc})
+            if len(trimmed) >= max_hits:
+                break
 
     # Keep the top two hits if every passage was already seen in an earlier hop
     if not trimmed:
         trimmed = [
-            {"title": h.get("title", ""), "document": h.get("document", "")}
+            {
+                "title": h.get("title", ""),
+                "document": (h.get("document", "") or "")[:max_doc_chars],
+            }
             for h in hits[:2]
         ]
 
@@ -183,6 +192,8 @@ def get_final_answer(
     initial_context_str: str,
     follow_up_hops: List[Dict[str, str]],
 ) -> Tuple[str, str]:
+    global _LOGGED_SAMPLE
+
     history = build_dynamic_history(
         initial_context_str=initial_context_str,
         follow_up_hops=follow_up_hops,
@@ -207,11 +218,17 @@ def get_final_answer(
         tokenizer=tokenizer,
         prompt=prompt,
         model=model,
-        max_new_tokens=512,
+        max_new_tokens=1024,
         return_raw=True,
     )
 
     predicted_answer = extract_final_answer(text=raw_out, prompt_format="CoT")
+
+    if not _LOGGED_SAMPLE:
+        _LOGGED_SAMPLE = True
+        print(f"[System 5 debug] prompt_chars={len(prompt)} | extracted={predicted_answer!r}")
+        print(f"[System 5 debug] raw_out:\n{raw_out}\n---")
+
     return predicted_answer, raw_out
 
 
@@ -233,7 +250,7 @@ def _process_mini_batch(
 
         with _DB_LOCK:
             init_hits = search_passages(vectordb_collection, question) or []
-        initial_context_str = _format_hits_context(init_hits, seen_titles)
+        initial_context_str = _format_hits_context(init_hits, seen_titles, max_hits=3)
 
         queries_used, raw_query_output = make_queries(
             tokenizer=tokenizer,
@@ -247,7 +264,7 @@ def _process_mini_batch(
         for q in queries_used:
             with _DB_LOCK:
                 hits = search_passages(vectordb_collection, q) or []
-            ctx = _format_hits_context(hits, seen_titles)
+            ctx = _format_hits_context(hits, seen_titles, max_hits=2)
             follow_up_hops.append({"query": q, "context_str": ctx})
 
         predicted_answer, raw_answer_output = get_final_answer(
