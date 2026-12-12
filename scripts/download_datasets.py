@@ -22,6 +22,10 @@ def main() -> None:
     train_subset = [dict(row) for row in ds["train"].select(range(500))]
     save_dataset(dataset=train_subset, file_path=config_path.ablation_file)
 
+    # # First 500 training examples (for the System 6 ablation experiments)
+    # train_subset = [dict(row) for row in ds["train"].select(range(10))]
+    # save_dataset(dataset=train_subset, file_path=config_path.dev_file)
+
     # Full training split (needed to build the pooled Vector DB across train + validation)
     full_train_dataset = [dict(row) for row in ds["train"]]
     save_dataset(dataset=full_train_dataset, file_path=config_path.train_file)
