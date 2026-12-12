@@ -7,15 +7,17 @@ ROOT_DIRECTORY = Path(__file__).resolve().parent.parent
 
 @dataclass
 class PathConfig:
-    # dataset_directory: Path = ROOT_DIRECTORY / "dataset"
-    dataset_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")
+    dataset_directory: Path = ROOT_DIRECTORY / "dataset"
+    # dataset_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")
     
     output_directory: Path = ROOT_DIRECTORY / "outputs"
     checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints"
 
     train_file: Path = dataset_directory / "hotpot_train_distractor_v1.json"
-    dev_file: Path = dataset_directory / "hotpot_dev_distractor_v1.json"
+    # dev_file: Path = dataset_directory / "hotpot_dev_distractor_v1.json"
     ablation_file: Path = dataset_directory / "hotpot_train_distractor_500_v1.json"
+
+    dev_file: Path = dataset_directory / "hotpot_dev_10.json"
 
     predictions_file: Path = ROOT_DIRECTORY / "outputs" / "dev_predictions.json"
 
