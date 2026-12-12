@@ -25,7 +25,7 @@ import torch
 import toons
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
-from src.functions import split_batch
+from src.functions import split_batch, get_sp
 from src.mistral_3_3b import query_model
 from src.vector_db import search_passages
 
@@ -274,6 +274,7 @@ def _process_mini_batch(
             initial_context_str=initial_context_str,
             follow_up_hops=follow_up_hops,
         )
+        
 
         results.append(
             {
@@ -283,7 +284,7 @@ def _process_mini_batch(
                 "queries": queries_used,
                 "raw_queries_output": raw_query_output,
                 "raw_answer_output": raw_answer_output,
-                "sp": [],
+                "sp": list(seen_titles),
             }
         )
 
