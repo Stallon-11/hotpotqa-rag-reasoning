@@ -45,7 +45,7 @@ class PathConfig:
 @dataclass
 class VectorDBConfig:
     db_path: Path = ROOT_DIRECTORY / "chroma_db"
-    # db_path: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-vector-db")
+    kaggle_db_path: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-vector-db")
     collection_name: str = "hotpot_wiki"
     embedding_model: str = "all-MiniLM-L6-v2"
     batch_size: int = 500
