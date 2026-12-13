@@ -2,9 +2,9 @@
 
 Multi-hop Open Question Answering and Retrieval-Augmented Generation (RAG) evaluation repository on **HotpotQA** using **Ministral-3-3B-Instruct-2512**, a QLoRA fine-tuned `90k` checkpoint, and **all-MiniLM-L6-v2** embeddings.
 
-This repository is organised into two distinct experimental tracks:
+This repository is divided into two distinct experimental tracks:
 
-* **Part I — RAG System Evaluations (Kaggle Dual T4 GPUs):** Full-scale retrieval and context-filtering pipelines (`Systems 1–6`) configured to run on Kaggle and generate the final evaluation predictions.
+* **Part I — RAG System & Ablation Evaluations (Kaggle Dual T4 GPUs):** Full-scale retrieval, context-filtering, and System 6 ablation pipelines (`Systems 1–6` and subtypes `6a–6h`) configured to run on Kaggle, write prediction files to `outputs/`, and score them with the official evaluation script.
 
 
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
@@ -13,9 +13,9 @@ This repository is organised into two distinct experimental tracks:
 
 ---
 
-# Part I: RAG System Evaluations (Kaggle Notebook)
+# Part I: RAG System & Ablation Evaluations (Kaggle Notebook)
 
-Use this track to run the end-to-end RAG and context-filtering system tests (`Systems 1–6`) on the HotpotQA development set (`7,405` questions) and generate prediction files. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
+Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 6 one-factor ablations (`6a–6h`), generate prediction JSON files in the `outputs/` folder, and evaluate Exact Match (EM) and F1 scores. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
 
 * **Kaggle Evaluation Notebook:** [systems-evaluations](https://www.kaggle.com/code/stallonfernandes/systems-evaluations)
 
@@ -27,16 +27,16 @@ Before executing any cells, attach all four datasets below to your Kaggle sessio
 | --- | --- | --- |
 | **Compiled VectorDB** | Pre-built Chroma vector index over the pooled HotpotQA corpus (`483,682` passages) | [stallonfernandes/hotpot-distractor-vector-db](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-vector-db) |
 | **Base LLM (`Ministral-3-3B`)** | Local `Ministral-3-3B-Instruct-2512` weights used across Systems 1–4 and 6 | [stallonfernandes/ministral-3-3b-instruct-2512](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-instruct-2512) |
-| **Fine-Tuned LLM (`90k` BF16)** | QLoRA fine-tuned `Ministral-3-3B` checkpoint (`90,000` training pairs) used in System 5 | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
+| **Fine-Tuned LLM (`90k` BF16)** | QLoRA fine-tuned `Ministral-3-3B` checkpoint (`90,000` training pairs) used in System 5 and ablation `6g` | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
 | **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset)
 
  |
 
 ## 1.2 Sequence of Commands to Run the Notebook
 
-Once all four datasets are attached and `GPU T4 x2` is selected in the notebook settings, execute the notebook cells in the following exact order:
+Once all four datasets are attached and `GPU T4 x2` is selected in the notebook settings, execute the notebook cells in the following exact sequence:
 
-1. **[STEP 0] Clean existing working directory** *(optional — skip if `/kaggle/working/hotpotqa-rag-reasoning` is already up to date)*:
+1. **[STEP 1] Clean existing working directory** *(optional — skip if `/kaggle/working/hotpotqa-rag-reasoning` is already up to date)*:
 ```bash
 %cd /kaggle/working/
 !rm -rf hotpotqa-rag-reasoning
@@ -44,7 +44,7 @@ Once all four datasets are attached and `GPU T4 x2` is selected in the notebook 
 ```
 
 
-2. **[STEP 1] Clone the Git repository and enter the project directory**:
+2. **[STEP 2] Clone the Git repository and enter the project directory**:
 ```bash
 !git clone https://github.com/Stallon-11/hotpotqa-rag-reasoning.git
 %cd /kaggle/working/hotpotqa-rag-reasoning
@@ -52,14 +52,14 @@ Once all four datasets are attached and `GPU T4 x2` is selected in the notebook 
 ```
 
 
-3. **[STEP 2] Install required Python packages**:
+3. **[STEP 3] Install required Python packages**:
 ```bash
 !pip install -r requirements.txt
 
 ```
 
 
-4. **[STEP 3] Download datasets, build the vector index, and run the RAG system evaluations**:
+4. **[STEP 4] Download datasets, build the vector index, and run the core RAG system evaluations**:
 ```bash
 !python -m scripts.download_datasets
 !python -m scripts.build_vector_db
@@ -72,19 +72,63 @@ Once all four datasets are attached and `GPU T4 x2` is selected in the notebook 
 ```
 
 
+5. **[STEP 5] Run System 6 one-factor ablation tests (`6a` through `6h`)**:
+```bash
+# Ablation Test 6a (k=1, max similarity, Base, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype a
+
+# Ablation Test 6b (k=3, max similarity, Base, Direct — default)
+!python -m scripts.run_pipeline --systems 6 --subtype b
+
+# Ablation Test 6c (k=5, max similarity, Base, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype c
+
+# Ablation Test 6d (k=10, max similarity, Base, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype d
+
+# Ablation Test 6e (k=3, random ranking, Base, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype e
+
+# Ablation Test 6f (k=3, mean similarity, Base, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype f
+
+# Ablation Test 6g (k=3, max similarity, Fine-Tuned 90k, Direct)
+!python -m scripts.run_pipeline --systems 6 --subtype g
+
+# Ablation Test 6h (k=3, max similarity, Base, Chain-of-Thought)
+!python -m scripts.run_pipeline --systems 6 --subtype h
+
+```
 
 
 
-## 1.3 Evaluated RAG Systems Summary
 
-| Flag | System Architecture | Evidence Source | Dev EM (%) | Dev F1 (%) |
+
+## 1.3 Prediction Files & Official Evaluation Script
+
+All generated prediction files are saved inside the `outputs/` folder (for example, `outputs/system_1.json`).
+
+To score a prediction file against the HotpotQA ground-truth dataset using the evaluation module (enabling UTF-8 mode in PowerShell so special characters in Wikipedia titles parse cleanly):
+
+```powershell
+$env:PYTHONUTF8=1
+python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor_v1.json
+
+```
+
+*(On Linux/macOS or inside a Kaggle terminal, set `export PYTHONUTF8=1` and use forward slashes: `python -m scripts.evaluation outputs/system_1.json dataset/hotpot_dev_distractor_v1.json`.)*
+
+## 1.4 Evaluated RAG Systems & Ablations Reference
+
+| Command Flag | Architecture / Variant | Evidence Source | Dev EM (%) | Dev F1 (%) |
 | --- | --- | --- | --- | --- |
 | `--system 1` | Closed-book baseline (parametric memory only) | None (`0` passages) | 13.98 | 20.32 |
 | `--system 2` | Full supplied-context reader | Supplied (`10` paragraphs) | 45.63 | 59.06 |
 | `--system 3` | Single-hop naive RAG (`all-MiniLM-L6-v2` + Chroma) | Pooled corpus (top-`3`) | 20.72 | 27.55 |
 | `--system 4` | Multi-hop iterative RAG (up to `2` sequential hops) | Pooled corpus (`<6` passages) | 23.28 | 31.80 |
 | `--system 5` | Parallel multi-query CoT RAG (fine-tuned `90k` model) | Pooled corpus (`<13` passages) | 16.85 | 25.74 |
-| `--system 6` | Sentence-level similarity context filter | Supplied (top-`3` of `10`) | 35.41 | 45.64
+| `--system 6` | Sentence-level similarity context filter (`k=3`) | Supplied (top-`3` of `10`) | 35.41 | 45.64 |
+| `--systems 6 --subtype a–h` | System 6 one-factor ablations (`k`, ranking, weights, CoT) | Supplied (`500` train questions) | — | —
 
  |
 
@@ -171,7 +215,7 @@ python -m scripts.baseline_mistral_api --list-prompts
 
 ## 2.4 Viewing Results & Resuming Runs
 
-Outputs are written to `results/<run-id>/`:
+Outputs for prompting and API baselines are written to `results/<run-id>/`:
 
 * `metrics.json`: Exact Match (EM) and F1 scores alongside the completed question count (`"status": "COMPLETE"` indicates all questions have finished).
 * `records.json`: Per-question model predictions, reference answers, and individual scores.
