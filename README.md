@@ -17,7 +17,7 @@ This repository is divided into two distinct experimental tracks:
 
 Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 6 one-factor ablations (`6a–6h`), generate prediction JSON files in the `outputs/` folder, and evaluate Exact Match (EM) and F1 scores. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
 
-* **Kaggle Evaluation Notebook:** [systems-evaluations](https://www.kaggle.com/code/stallonfernandes/systems-evaluations)
+* **Kaggle Evaluation Notebook:** [hotpotqa-systems-evaluations](https://www.kaggle.com/code/stallonfernandes/hotpotqa-systems-evaluations)
 
 ## 1.1 Required Kaggle Dataset Inputs
 
