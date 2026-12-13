@@ -5,7 +5,10 @@ import string
 from collections import Counter
 import pickle
 
+
 def normalize_answer(s):
+    if s is None:
+        return ""
 
     def remove_articles(text):
         return re.sub(r'\b(a|an|the)\b', ' ', text)
@@ -20,7 +23,7 @@ def normalize_answer(s):
     def lower(text):
         return text.lower()
 
-    return white_space_fix(remove_articles(remove_punc(lower(s))))
+    return white_space_fix(remove_articles(remove_punc(lower(str(s)))))
 
 
 def f1_score(prediction, ground_truth):
@@ -49,6 +52,7 @@ def f1_score(prediction, ground_truth):
 def exact_match_score(prediction, ground_truth):
     return (normalize_answer(prediction) == normalize_answer(ground_truth))
 
+
 def update_answer(metrics, prediction, gold):
     em = exact_match_score(prediction, gold)
     f1, prec, recall = f1_score(prediction, gold)
@@ -58,9 +62,25 @@ def update_answer(metrics, prediction, gold):
     metrics['recall'] += recall
     return em, prec, recall
 
+
 def update_sp(metrics, prediction, gold):
-    cur_sp_pred = set(map(tuple, prediction))
-    gold_sp_pred = set(map(tuple, gold))
+    prediction = prediction or []
+
+    # Normalize Hugging Face dict format {"title": [...], "sent_id": [...]} into pairs
+    if isinstance(gold, dict):
+        gold_pairs = list(zip(gold.get('title', []), gold.get('sent_id', [])))
+    else:
+        gold_pairs = gold
+
+    # Support both title-only predictions (e.g., ["Title A", "Title B"])
+    # and sentence-level predictions (e.g., [["Title A", 0], ["Title B", 1]])
+    if prediction and isinstance(prediction[0], str):
+        cur_sp_pred = set(prediction)
+        gold_sp_pred = set(x[0] for x in gold_pairs)
+    else:
+        cur_sp_pred = set(map(tuple, prediction))
+        gold_sp_pred = set(map(tuple, gold_pairs))
+
     tp, fp, fn = 0, 0, 0
     for e in cur_sp_pred:
         if e in gold_sp_pred:
@@ -70,15 +90,18 @@ def update_sp(metrics, prediction, gold):
     for e in gold_sp_pred:
         if e not in cur_sp_pred:
             fn += 1
+
     prec = 1.0 * tp / (tp + fp) if tp + fp > 0 else 0.0
     recall = 1.0 * tp / (tp + fn) if tp + fn > 0 else 0.0
     f1 = 2 * prec * recall / (prec + recall) if prec + recall > 0 else 0.0
     em = 1.0 if fp + fn == 0 else 0.0
+
     metrics['sp_em'] += em
     metrics['sp_f1'] += f1
     metrics['sp_prec'] += prec
     metrics['sp_recall'] += recall
     return em, prec, recall
+
 
 def eval(prediction_file, gold_file):
     with open(prediction_file) as f:
@@ -86,11 +109,13 @@ def eval(prediction_file, gold_file):
     with open(gold_file) as f:
         gold = json.load(f)
 
-    metrics = {'em': 0, 'f1': 0, 'prec': 0, 'recall': 0,
+    metrics = {
+        'em': 0, 'f1': 0, 'prec': 0, 'recall': 0,
         'sp_em': 0, 'sp_f1': 0, 'sp_prec': 0, 'sp_recall': 0,
-        'joint_em': 0, 'joint_f1': 0, 'joint_prec': 0, 'joint_recall': 0}
+        'joint_em': 0, 'joint_f1': 0, 'joint_prec': 0, 'joint_recall': 0
+    }
     for dp in gold:
-        cur_id = dp['_id']
+        cur_id = dp.get('_id', dp.get('id'))
         can_eval_joint = True
         if cur_id not in prediction['answer']:
             print('missing answer {}'.format(cur_id))
@@ -124,6 +149,7 @@ def eval(prediction_file, gold_file):
         metrics[k] /= N
 
     print(metrics)
+
 
 if __name__ == '__main__':
     eval(sys.argv[1], sys.argv[2])

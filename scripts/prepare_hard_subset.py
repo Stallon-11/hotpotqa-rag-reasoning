@@ -8,7 +8,7 @@ from pathlib import Path
 
 SOURCE = "hotpotqa/hotpot_qa"
 REVISION = "1908d6a"  # Hugging Face dataset commit, 2025-08-11
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def convert(sample: dict) -> dict:

@@ -4,7 +4,7 @@ import random
 from pathlib import Path
 from datasets import load_dataset
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 SPLITS = ROOT / "data" / "splits"
 

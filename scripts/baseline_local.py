@@ -2,154 +2,42 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-PROMPTS = {
-    "minV1": "answers questions",
-    "midV1": (
-        "You are a precise factual question-answering system. "
-        "Return only the shortest complete final answer, without explanation or Markdown. "
-        "For yes/no questions, output exactly yes or no. "
-        "For dates and numbers, include the detail requested by the question."
-    ),
-    "longV1": (
-        "You are a factual question-answering system.\n"
-        "Return only the concise, complete final answer.\n"
-        "Do not include explanations, intermediate reasoning, citations,\n"
-        "introductory phrases, or Markdown.\n"
-        'For yes/no questions, return exactly "yes" or "no".\n'
-        "Include all information needed to answer the question,\n"
-        "such as the complete requested date or all requested names."
-    ),
-}
-DEFAULT_PROMPT_VERSION = "minV1"
-PROMPT = PROMPTS[DEFAULT_PROMPT_VERSION]
+# Add the project root when this file is run directly.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.baseline_common import (
+    DEFAULT_DIRECT_PROMPT_VERSION as DEFAULT_PROMPT_VERSION,
+    DIRECT_PROMPTS as PROMPTS,
+    evaluator,
+    load_samples,
+    offline_review,
+    read_json,
+    resolve_prompt,
+    save_json,
+    sha256,
+    summarize_answers,
+)
+from src.config import ROOT_DIRECTORY as ROOT
 
-def resolve_prompt(version=DEFAULT_PROMPT_VERSION, prompt_file=None):
-    """Select fixed system text, without reading any evaluation examples."""
-    if prompt_file is None:
-        if version not in PROMPTS:
-            raise SystemExit(f"Unknown prompt version: {version}")
-        return version, PROMPTS[version], "builtin"
-    path = (ROOT / prompt_file).resolve()
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise SystemExit(f"Cannot read UTF-8 prompt file: {path}: {exc}") from exc
-    if not text.strip():
-        raise SystemExit(f"Prompt file is empty: {path}")
-    source = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
-    return "custom", text, source
-
-
-def read_json(path: Path):
-    with path.open("r", encoding="utf-8") as file:
-        return json.load(file)
-
-
-def save_json(path: Path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    with temporary.open("w", encoding="utf-8") as file:
-        json.dump(value, file, indent=2, ensure_ascii=False)
-    temporary.replace(path)
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def evaluator():
-    path = ROOT / "tools" / "hotpot_evaluate_v1.py"
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Missing official evaluator: {path}\n"
-            "Download it unchanged from https://github.com/hotpotqa/hotpot"
-        )
-    spec = importlib.util.spec_from_file_location("hotpot_evaluator", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Unable to load official evaluator: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def load_samples(path: Path, limit: int):
-    samples = read_json(path)
-    if not isinstance(samples, list) or not samples:
-        raise ValueError("HotpotQA data must be a nonempty JSON list")
-    if limit < 1 or limit > len(samples):
-        raise ValueError(f"--limit must be between 1 and {len(samples)}")
-    seen = set()
-    for item in samples:
-        if not isinstance(item, dict) or not all(
-            isinstance(item.get(k), str) for k in ("_id", "question", "answer")
-        ):
-            raise ValueError("Each sample requires string _id/question/answer")
-        if item["_id"] in seen:
-            raise ValueError(f"Duplicate question ID: {item['_id']}")
-        seen.add(item["_id"])
-    return samples[:limit], len(samples)
-
-
-def summarize(records: dict, selected: list[dict]):
-    completed = [records[s["_id"]] for s in selected if s["_id"] in records]
-    if not completed:
-        return {"completed": 0, "planned": len(selected), "status": "PARTIAL"}
-    n = len(completed)
-    metrics = {
-        "completed": n,
-        "planned": len(selected),
-        "status": "COMPLETE" if n == len(selected) else "PARTIAL",
-        "answer_f1": sum(r["f1"] for r in completed) / n,
-        "answer_em": sum(r["em"] for r in completed) / n,
-        "total_tokens_known": sum((r.get("tokens") or 0) for r in completed),
-        "avg_latency_s": sum(r["latency_s"] for r in completed) / n,
-        "empty": sum(not r["prediction"] for r in completed),
-        "truncated": sum(r.get("finish_reason") == "length" for r in completed),
-    }
-    for kind in ("bridge", "comparison"):
-        group = [r for r in completed if r.get("type") == kind]
-        if group:
-            metrics[kind] = {
-                "n": len(group),
-                "f1": sum(r["f1"] for r in group) / len(group),
-                "em": sum(r["em"] for r in group) / len(group),
-            }
-    return metrics
-
-
-def offline_review(path: Path):
-    """Recalculate metrics from the old Colab question-keyed JSON file."""
-    eval_module = evaluator()
-    old = read_json(path)
-    if not isinstance(old, dict):
-        raise ValueError("Legacy result must be a question-id keyed JSON object")
-    f1_scores, em_scores = [], []
-    for item in old.values():
-        prediction = (item["prediction"] or "").strip()
-        f1_scores.append(eval_module.f1_score(prediction, item["gold"])[0])
-        em_scores.append(float(eval_module.exact_match_score(prediction, item["gold"])))
-    if not f1_scores:
-        raise ValueError("No records in legacy results")
-    print(f"Old records: {len(f1_scores)}")
-    print(f"Answer F1: {100 * sum(f1_scores) / len(f1_scores):.2f}%")
-    print(f"Answer EM: {100 * sum(em_scores) / len(em_scores):.2f}%")
+# Preview and offline scoring also work without the API packages.
+try:
+    from dotenv import load_dotenv
+    from openai import OpenAI
+except ImportError:
+    load_dotenv = None
+    OpenAI = None
 
 
 def run(args):
-    prompt_version, prompt, prompt_source = resolve_prompt(args.prompt_version, args.prompt_file)
+    prompt_version, prompt, prompt_source = resolve_prompt(PROMPTS, args.prompt_version, args.prompt_file)
     data_path = (ROOT / args.data).resolve()
     try:
         relative_data_path = data_path.relative_to(ROOT.resolve()).as_posix()
@@ -165,11 +53,8 @@ def run(args):
         return
 
     module = evaluator()
-    try:
-        from dotenv import load_dotenv
-        from openai import OpenAI
-    except ImportError as exc:
-        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson") from exc
+    if load_dotenv is None or OpenAI is None:
+        raise SystemExit("Install dependencies: pip install openai python-dotenv ujson")
     load_dotenv(ROOT / ".env")
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:
@@ -253,7 +138,7 @@ def run(args):
         "sp": {qid: [] for qid in cfg["question_ids"] if qid in records},
     }
     save_json(destination / "predictions.json", predictions)
-    metrics = summarize(records, selected)
+    metrics = summarize_answers(records, selected)
     save_json(destination / "metrics.json", metrics)
     print("\nSUMMARY (Answer metrics only)")
     print(json.dumps(metrics, indent=2, ensure_ascii=False))

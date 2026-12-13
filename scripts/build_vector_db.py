@@ -12,7 +12,7 @@ def extract_unique_passages(
     with open(json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    seen_titles: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
     passages: list[dict[str, str]] = []
     items = data if max_examples is None else data[:max_examples]
 
@@ -24,18 +24,24 @@ def extract_unique_passages(
             pairs = context
 
         for title, sentences in pairs:
-            if not title or title in seen_titles:
+            if not title:
                 continue
-            seen_titles.add(title)
             text = " ".join(s.strip() for s in sentences if s.strip()).strip()
-            if text:
-                passages.append(
-                    {
-                        "id": f"wiki_{len(passages)}",
-                        "title": title,
-                        "text": text,
-                    }
-                )
+            if not text:
+                continue
+
+            pair_key = (title, text)
+            if pair_key in seen_pairs:
+                continue
+            seen_pairs.add(pair_key)
+
+            passages.append(
+                {
+                    "id": f"wiki_{len(passages)}",
+                    "title": title,
+                    "text": text,
+                }
+            )
 
     return passages
 
@@ -46,7 +52,7 @@ def main() -> None:
         "--max-examples",
         type=int,
         default=None,
-        help="Optional cap on examples to index (default: all examples in dev_file).",
+        help="Optional cap on examples to index (default: all examples in train_file).",
     )
     parser.add_argument(
         "--rebuild",
@@ -65,7 +71,7 @@ def main() -> None:
         return
 
     passages = extract_unique_passages(
-        json_path=config_path.dev_file,
+        json_path=config_path.train_file,
         max_examples=args.max_examples,
     )
 
