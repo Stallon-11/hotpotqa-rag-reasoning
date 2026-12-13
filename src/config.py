@@ -17,8 +17,6 @@ class PathConfig:
     dev_file: Path = dataset_directory / "hotpot_dev_distractor_v1.json"
     ablation_file: Path = dataset_directory / "hotpot_train_distractor_500_v1.json"
 
-    # dev_file: Path = dataset_directory / "hotpot_dev_10.json"
-
     predictions_file: Path = ROOT_DIRECTORY / "outputs" / "dev_predictions.json"
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
