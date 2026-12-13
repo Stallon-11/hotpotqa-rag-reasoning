@@ -1,35 +1,138 @@
 # hotpotqa-rag-reasoning
 
- ## 1. First-time Setup
+Multi-hop Open Question Answering and Retrieval-Augmented Generation (RAG) evaluation repository on **HotpotQA** using **Ministral-3-3B-Instruct-2512**, a QLoRA fine-tuned `90k` checkpoint, and **all-MiniLM-L6-v2** embeddings.
+
+This repository is organised into two distinct experimental tracks:
+
+* **Part I — RAG System Evaluations (Kaggle Dual T4 GPUs):** Full-scale retrieval and context-filtering pipelines (`Systems 1–6`) configured to run on Kaggle and generate the final evaluation predictions.
+
+
+* **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
+
+
+
+---
+
+# Part I: RAG System Evaluations (Kaggle Notebook)
+
+Use this track to run the end-to-end RAG and context-filtering system tests (`Systems 1–6`) on the HotpotQA development set (`7,405` questions) and generate prediction files. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
+
+* **Kaggle Evaluation Notebook:** [systems-evaluations](https://www.kaggle.com/code/stallonfernandes/systems-evaluations)
+
+## 1.1 Required Kaggle Dataset Inputs
+
+Before executing any cells, attach all four datasets below to your Kaggle session via **Add Input** (the notebook will fail if any of these inputs are missing):
+
+| Input | Purpose | Kaggle Dataset Link |
+| --- | --- | --- |
+| **Compiled VectorDB** | Pre-built Chroma vector index over the pooled HotpotQA corpus (`483,682` passages) | [stallonfernandes/hotpot-distractor-vector-db](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-vector-db) |
+| **Base LLM (`Ministral-3-3B`)** | Local `Ministral-3-3B-Instruct-2512` weights used across Systems 1–4 and 6 | [stallonfernandes/ministral-3-3b-instruct-2512](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-instruct-2512) |
+| **Fine-Tuned LLM (`90k` BF16)** | QLoRA fine-tuned `Ministral-3-3B` checkpoint (`90,000` training pairs) used in System 5 | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
+| **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset)
+
+ |
+
+## 1.2 Sequence of Commands to Run the Notebook
+
+Once all four datasets are attached and `GPU T4 x2` is selected in the notebook settings, execute the notebook cells in the following exact order:
+
+1. **[STEP 0] Clean existing working directory** *(optional — skip if `/kaggle/working/hotpotqa-rag-reasoning` is already up to date)*:
+```bash
+%cd /kaggle/working/
+!rm -rf hotpotqa-rag-reasoning
+
+```
+
+
+2. **[STEP 1] Clone the Git repository and enter the project directory**:
+```bash
+!git clone https://github.com/Stallon-11/hotpotqa-rag-reasoning.git
+%cd /kaggle/working/hotpotqa-rag-reasoning
+
+```
+
+
+3. **[STEP 2] Install required Python packages**:
+```bash
+!pip install -r requirements.txt
+
+```
+
+
+4. **[STEP 3] Download datasets, build the vector index, and run the RAG system evaluations**:
+```bash
+!python -m scripts.download_datasets
+!python -m scripts.build_vector_db
+!python -m scripts.run_pipeline --system 1
+!python -m scripts.run_pipeline --system 3
+!python -m scripts.run_pipeline --system 4
+!python -m scripts.run_pipeline --system 5
+!python -m scripts.run_pipeline --system 6
+
+```
+
+
+
+
+
+## 1.3 Evaluated RAG Systems Summary
+
+| Flag | System Architecture | Evidence Source | Dev EM (%) | Dev F1 (%) |
+| --- | --- | --- | --- | --- |
+| `--system 1` | Closed-book baseline (parametric memory only) | None (`0` passages) | 13.98 | 20.32 |
+| `--system 2` | Full supplied-context reader | Supplied (`10` paragraphs) | 45.63 | 59.06 |
+| `--system 3` | Single-hop naive RAG (`all-MiniLM-L6-v2` + Chroma) | Pooled corpus (top-`3`) | 20.72 | 27.55 |
+| `--system 4` | Multi-hop iterative RAG (up to `2` sequential hops) | Pooled corpus (`<6` passages) | 23.28 | 31.80 |
+| `--system 5` | Parallel multi-query CoT RAG (fine-tuned `90k` model) | Pooled corpus (`<13` passages) | 16.85 | 25.74 |
+| `--system 6` | Sentence-level similarity context filter | Supplied (top-`3` of `10`) | 35.41 | 45.64
+
+ |
+
+---
+
+# Part II: Prompting & Reasoning Baselines (Local / API Experiments)
+
+Use this track to evaluate closed-book prompt ceilings and determine which prompting formats perform best—comparing direct answering (`baseline_mistral_api`) against structured step-by-step reasoning (`baseline_reasoning`) across minimal, medium, and detailed prompt templates (`minV1`, `midV1`, `longV1`).
+
+## 2.1 First-Time Local Setup
+
+Create a local virtual environment and install the API client dependencies:
 
 ```cmd
 python -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install openai python-dotenv ujson
+
 ```
 
-Create a `.env` file in the project folder and add your API key. Do not commit this file.
+Create a `.env` file in the project root and add your API key (do not commit this file):
 
 ```dotenv
 MISTRAL_API_KEY=your_api_key_here
+
 ```
 
-When you reopen the terminal, run `.venv\Scripts\activate.bat` before using the script.
+Whenever you reopen the terminal, activate the environment before running scripts:
 
-## 2. Run an Experiment
+```cmd
+.venv\Scripts\activate.bat
 
-Run the commands from the project root. Experiment and data-preparation commands live in `scripts/`. The baselines share code in `src/`. The four experiment commands preview the request by default. Add `--execute` to run the chosen model.
+```
+
+## 2.2 Running Prompting & Baseline Scripts
+
+Run all commands from the project root. Experiment and data-preparation scripts live in `scripts/`, sharing utilities in `src/`. By default, the four experiment commands run in **preview mode**; append `--execute` to send live requests.
 
 | Command | Purpose |
 | --- | --- |
-| `python -m scripts.baseline_mistral_api` | Answer questions directly with the Mistral API |
-| `python -m scripts.baseline_reasoning` | Generate structured reasoning with the Mistral API |
+| `python -m scripts.baseline_mistral_api` | Answer questions directly with the Mistral API (`minV1`, `midV1`, `longV1`) |
+| `python -m scripts.baseline_reasoning` | Generate structured step-by-step chain-of-thought reasoning with the Mistral API |
 | `python -m scripts.baseline_local` | Run the original DeepSeek API baseline |
 | `python -m scripts.run_ministral_reasoning --model-dir "path/to/checkpoint"` | Run a local Ministral checkpoint on a CUDA GPU |
 | `python -m scripts.prepare_data` | Download HotpotQA and write the evaluation data and training sample |
 | `python -m scripts.prepare_hard_subset` | Create a reproducible sample of hard training questions |
 
-The 200 training samples are already included. This command runs all 200 questions and **makes paid API calls**:
+The 200 hard training samples are already included in the repository. The command below evaluates all 200 questions using direct prompting and **makes paid API calls**:
 
 ```cmd
 python -m scripts.baseline_mistral_api ^
@@ -38,35 +141,39 @@ python -m scripts.baseline_mistral_api ^
   --limit 200 ^
   --prompt-version minV1 ^
   --run-id small_minV1_200_run1 --execute
+
 ```
 
-To preview without calling the API, remove `--execute` from the end of the command.
+To preview formatted prompts without calling the API, omit `--execute` from the command.
 
-## 3. Change the Settings
+## 2.3 Prompt Variants & Experiment Settings
 
-Edit these arguments in the command above:
+Modify these flags to test different models, prompt ceilings, or dataset splits:
 
-| Argument | Options |
+| Argument | Options & Usage |
 | --- | --- |
 | `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1`, `midV1`, or `longV1` |
-| `--limit` | Try `5` questions first, then use `200` for the full run |
+| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules)
+
+ |
+| `--limit` | Try `5` questions first for verification, then `200` for the full benchmark run |
 | `--data` | Path to the JSON dataset file |
-| `--run-id` | An experiment name, such as `ministral_midV1_200_run1` |
+| `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`) |
 
-**Use a new `--run-id` whenever you change the model, prompt, question count, or other experiment settings.**
+**Always assign a new `--run-id` whenever you change the model, prompt version, question count, or other experiment settings.**
 
-To view the prompts:
+To inspect the exact text of the available prompt templates:
 
 ```cmd
 python -m scripts.baseline_mistral_api --list-prompts
+
 ```
 
-## 4. View Results and Resume
+## 2.4 Viewing Results & Resuming Runs
 
-Results are saved in `results/<run-id>/`:
+Outputs are written to `results/<run-id>/`:
 
-- `metrics.json`: EM/F1 scores and the completed question count. A `status` of `COMPLETE` means all questions are finished.
-- `records.json`: The model answer, reference answer, and scores for each question.
+* `metrics.json`: Exact Match (EM) and F1 scores alongside the completed question count (`"status": "COMPLETE"` indicates all questions have finished).
+* `records.json`: Per-question model predictions, reference answers, and individual scores.
 
-If a run is interrupted, fix the error and run the exact same command again. The script will continue with the unfinished questions.
+If a run is interrupted, resolve the issue and re-run the exact same command; the script will automatically resume from the remaining unfinished questions.
