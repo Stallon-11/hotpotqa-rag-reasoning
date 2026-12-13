@@ -4,19 +4,32 @@ Multi-hop Open Question Answering and Retrieval-Augmented Generation (RAG) evalu
 
 This repository is divided into two distinct experimental tracks:
 
-* **Part I — RAG System & Ablation Evaluations (Kaggle Dual T4 GPUs / Local Notebook):** Full-scale retrieval, context-filtering, and System 6 ablation pipelines (`Systems 1–6` and subtypes `6a–6h`) configured to run on Kaggle (or via `notebook/HotPotQA_Systems_evaluations.ipynb`), write prediction files to `outputs/`, and score them with the official evaluation script.
+* **Part I — RAG System & Ablation Evaluations (Kaggle Dual T4 GPUs / Local Notebook):** Full-scale retrieval, context-filtering, and System 6 ablation pipelines (`Systems 1–6` and subtypes `6a–6h`) configured to run on Kaggle (or via `notebook/HotPotQA_Systems_evaluations.ipynb`), write final prediction files to `hotpotqa-rag-reasoning/outputs/`, and score them with the official evaluation script.
+
+
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
+
+
 
 ---
 
 # Part I: RAG System & Ablation Evaluations (Kaggle Notebook)
 
-Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 6 one-factor ablations (`6a–6h`), generate prediction JSON files in the `outputs/` folder, and evaluate Exact Match (EM) and F1 scores. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
+Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 6 one-factor ablations (`6a–6h`), generate final prediction JSON files in the `hotpotqa-rag-reasoning/outputs/` folder, and evaluate Exact Match (EM) and F1 scores. The pipeline is optimised for **Kaggle Notebooks** running on **dual NVIDIA T4 GPUs** (`GPU T4 x2`).
 
 * **Kaggle Evaluation Notebook:** [hotpotqa-systems-evaluations](https://www.kaggle.com/code/stallonfernandes/hotpotqa-systems-evaluations)
 * **Local / Alternative Notebook:** `notebook/HotPotQA_Systems_evaluations.ipynb`
 
-> **Hardware & Environment Compatibility Note:** If you prefer not to use Kaggle, you can run the local notebook located at `notebook/HotPotQA_Systems_evaluations.ipynb`. Please note that the scripts are specifically optimised to run batches in parallel across **two GPUs** (`GPU T4 x2`). While execution on a single GPU should work, it has not been tested; if running in a non-Kaggle environment, expect potential path, configuration, or hardware bugs and errors.
+> **Hardware & Non-Kaggle Configuration Note:**
+> * **Local Notebook & Hardware:** If you prefer not to use Kaggle, you can run the notebook located at `notebook/HotPotQA_Systems_evaluations.ipynb`. Please note that the scripts are specifically optimised to run batches in parallel across **two GPUs** (`GPU T4 x2`). While execution on a single GPU should work, it has not been tested; if running in a non-Kaggle environment, expect potential path, configuration, or hardware bugs and errors.
+> * **Updating `src/config.py`:** By default, `hotpotqa-rag-reasoning/src/config.py` points to Kaggle input paths (`/kaggle/input/datasets/stallonfernandes/...`). If you are **not** running on Kaggle, update `PathConfig` and `VectorDBConfig` in `hotpotqa-rag-reasoning/src/config.py` to point to your local directories instead:
+> * `dataset_directory`: switch from `Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")` to `ROOT_DIRECTORY / "dataset"` (or your local HotpotQA directory).
+> * `mistral_3_3b_instruct_directory` & `mistral_3_3b_FT_directory`: point to your local model weight paths (or set the `MISTRAL_MODEL_DIR` environment variable).
+> * `kaggle_db_path` / `db_path`: ensure `VectorDBConfig` resolves to your local `ROOT_DIRECTORY / "chroma_db"` directory.
+> 
+> 
+> 
+> 
 
 ## 1.1 Required Kaggle Dataset Inputs
 
@@ -27,7 +40,9 @@ Before executing any cells on Kaggle, attach all four datasets below to your ses
 | **Compiled VectorDB** | Pre-built Chroma vector index over the pooled HotpotQA corpus (`483,682` passages) | [stallonfernandes/hotpot-distractor-vector-db](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-vector-db) |
 | **Base LLM (`Ministral-3-3B`)** | Local `Ministral-3-3B-Instruct-2512` weights used across Systems 1–4 and 6 | [stallonfernandes/ministral-3-3b-instruct-2512](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-instruct-2512) |
 | **Fine-Tuned LLM (`90k` BF16)** | QLoRA fine-tuned `Ministral-3-3B` checkpoint (`90,000` training pairs) used in System 5 and ablation `6g` | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
-| **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset) |
+| **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset)
+
+ |
 
 ## 1.2 Sequence of Commands to Run the Notebook
 
@@ -98,11 +113,13 @@ Once all four datasets are attached and `GPU T4 x2` is selected in the notebook 
 
 ```
 
+
+
 ## 1.3 Prediction Files & Official Evaluation Script
 
-All generated prediction files are saved inside the `outputs/` folder (for example, `outputs/system_1.json`).
+All final prediction files are saved inside `hotpotqa-rag-reasoning/outputs/` (i.e. `outputs/` relative to the repository root, such as `hotpotqa-rag-reasoning/outputs/system_1.json`).
 
-To score a prediction file against the HotpotQA ground-truth dataset using the evaluation module (enabling UTF-8 mode in PowerShell so special characters in Wikipedia titles parse cleanly):
+To score a prediction file from the `hotpotqa-rag-reasoning/` project root against the HotpotQA ground-truth dataset using the evaluation module (enabling UTF-8 mode in PowerShell so special characters in Wikipedia titles parse cleanly):
 
 ```powershell
 $env:PYTHONUTF8=1
@@ -122,7 +139,9 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 | `--system 4` | Multi-hop iterative RAG (up to `2` sequential hops) | Pooled corpus (`<6` passages) | 23.28 | 31.80 |
 | `--system 5` | Parallel multi-query CoT RAG (fine-tuned `90k` model) | Pooled corpus (`<13` passages) | 16.85 | 25.74 |
 | `--system 6` | Sentence-level similarity context filter (`k=3`) | Supplied (top-`3` of `10`) | 35.41 | 45.64 |
-| `--systems 6 --subtype a–h` | System 6 one-factor ablations (`k`, ranking, weights, CoT) | Supplied (`500` train questions) | — | — |
+| `--systems 6 --subtype a–h` | System 6 one-factor ablations (`k`, ranking, weights, CoT) | Supplied (`500` train questions) | — | —
+
+ |
 
 ---
 
@@ -189,7 +208,9 @@ Modify these flags to test different models, prompt ceilings, or dataset splits:
 | Argument | Options & Usage |
 | --- | --- |
 | `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules) |
+| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules)
+
+ |
 | `--limit` | Try `5` questions first for verification, then `200` for the full benchmark run |
 | `--data` | Path to the JSON dataset file |
 | `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`) |
