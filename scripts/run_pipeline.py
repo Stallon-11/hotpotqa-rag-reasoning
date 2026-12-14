@@ -115,7 +115,7 @@ def main(args: argparse.Namespace) -> None:
 
      
     vectordb_collection: Optional[Collection] = None
-    if needs_vectordb:
+    if needs_vectordb and config_path.kaggle:
         stage_vector_db(config_vector)
         vectordb_collection = get_vector_collection(config=config_vector)
 
