@@ -144,89 +144,117 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 
 # Part II: Prompting & Reasoning Baselines (Local / API Experiments)
 
-Use this track to evaluate closed-book prompt ceilings and determine which prompting formats perform best—comparing direct answering (`baseline_mistral_api`) against structured step-by-step reasoning (`baseline_reasoning`) across minimal, medium, and detailed prompt templates (`minV1`, `midV1`, `longV1`).
+We compared direct answers with structured reasoning on the same [200 hard HotpotQA training questions](data/splits/local_train_hard_200_seed2026.json) (seed 2026). The model received only the prompt and question. Both methods used `mistral-small-latest`, temperature 0 and a limit of 1,024 output tokens per question.
 
-## 2.1 First-Time Local Setup
+**To check the scores in the [V1.1 plot](plots/v1_1_results.png), follow Sections 2.1 and 2.2.** You can do this locally without an API key, GPU or dataset download. Sections 2.3–2.5 cover generating new answers.
 
-Create a local virtual environment and install the API client dependencies:
+## 2.1 Local setup
 
-```cmd
-python -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install openai python-dotenv ujson
+For a fresh checkout, clone the branch containing the [saved reasoning results](outputs/reasoning/). If you already have the repository, switch to `develop` and run the commands from the repository root.
 
+```sh
+git clone --branch develop https://github.com/Stallon-11/hotpotqa-rag-reasoning.git
+cd hotpotqa-rag-reasoning
 ```
 
-Create a `.env` file in the project root and add your API key (do not commit this file):
+Use Python 3.10 or later. Create the virtual environment once and activate it whenever you open a new terminal.
+
+**macOS / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+## 2.2 Reproduce the saved scores
+
+Install the evaluation dependency and run [scripts/evaluation.py](scripts/evaluation.py) once per variant. Each command takes a saved prediction file followed by the matching 200-question dataset.
+
+```sh
+python -m pip install ujson
+python -X utf8 -m scripts.evaluation outputs/reasoning/minV1.1/predictions.json data/splits/local_train_hard_200_seed2026.json
+python -X utf8 -m scripts.evaluation outputs/reasoning/midV1.1/predictions.json data/splits/local_train_hard_200_seed2026.json
+python -X utf8 -m scripts.evaluation outputs/reasoning/longV1.1/predictions.json data/splits/local_train_hard_200_seed2026.json
+```
+
+Read `em` (exact match) and `f1` (answer token overlap). Multiply each by 100 and round to two decimals to compare with the plot. The `sp_*` and `joint_*` scores are zero because these runs predict answers only.
+
+| Reasoning run | Questions | Answer EM (%) | Answer F1 (%) |
+| --- | ---: | ---: | ---: |
+| [minV1.1](outputs/reasoning/minV1.1/metrics.json) | 200 | 29.50 | 42.34 |
+| [midV1.1](outputs/reasoning/midV1.1/metrics.json) | 200 | 35.50 | 44.48 |
+| [longV1.1](outputs/reasoning/longV1.1/metrics.json) | 200 | 31.50 | 43.40 |
+
+Two longV1.1 responses had no parseable final answer. Both count towards the 200 questions. To see scores as percentages directly from the saved records, run this additional check for midV1.1.
+
+```sh
+python -m scripts.baseline_reasoning --review outputs/reasoning/midV1.1/records.json
+```
+
+## 2.3 Preview the original prompts for free
+
+The V1.1 reasoning runs used custom prompts. The built-in `cotV1` prompt differs from these three templates. Run this block in Bash, zsh or PowerShell to copy the exact prompt text from each saved configuration into your local virtual environment.
+
+```sh
+python -c "
+import json
+from pathlib import Path
+for version in ('minV1.1', 'midV1.1', 'longV1.1'):
+    config = Path('outputs/reasoning') / version / 'config.json'
+    prompt = json.loads(config.read_text(encoding='utf-8'))['prompt']
+    Path('.venv', version + '.txt').write_bytes(prompt.encode('utf-8'))
+"
+```
+
+Choose a command below to preview the first question and its prompt. Check that the script selects 200 questions and prints `Preview only`. These commands make no API calls.
+
+```sh
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/minV1.1.txt --run-id rerun_minV1.1
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/midV1.1.txt --run-id rerun_midV1.1
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/longV1.1.txt --run-id rerun_longV1.1
+```
+
+## 2.4 Generate and evaluate new answers (optional, paid)
+
+Install the API client packages in the same environment.
+
+```sh
+python -m pip install openai python-dotenv
+```
+
+Set `MISTRAL_API_KEY` in a local `.env` file at the repository root. Keep the key private and leave the file out of Git.
 
 ```dotenv
 MISTRAL_API_KEY=your_api_key_here
-
 ```
 
-Whenever you reopen the terminal, activate the environment before running scripts:
+**Appending `--execute` to a preview command sends paid requests to Mistral.** Each full variant asks 200 questions, or 600 for all three. To try five questions first, change `--limit` to `5` and use a separate run ID such as `trial_mid_5`. New generations may differ from the saved answers because the model behind `mistral-small-latest` can change.
 
-```cmd
-.venv\Scripts\activate.bat
+The script saves new files in `results/<run-id>/`. Check `metrics.json` for `"status": "COMPLETE"` and `"completed": 200` before comparing a full run. For example, after executing the full midV1.1 command, score its predictions with the same evaluator.
 
+```sh
+python -X utf8 -m scripts.evaluation results/rerun_midV1.1/predictions.json data/splits/local_train_hard_200_seed2026.json
 ```
 
-## 2.2 Running Prompting & Baseline Scripts
+To resume an interrupted run, repeat its exact command including `--execute`. Keep the data file, prompt and settings unchanged. Use a fresh `--run-id` for a new experiment. Each run saves the settings in `config.json`, individual replies and scores in `records.json`, final answers in `predictions.json` and summary scores in `metrics.json`.
 
-Run all commands from the project root. Experiment and data-preparation scripts live in `scripts/`, sharing utilities in `src/`. By default, the four experiment commands run in **preview mode**; append `--execute` to send live requests.
+## 2.5 Compare with direct prompting
 
-| Command | Purpose |
-| --- | --- |
-| `python -m scripts.baseline_mistral_api` | Answer questions directly with the Mistral API (`minV1`, `midV1`, `longV1`) |
-| `python -m scripts.baseline_reasoning` | Generate structured step-by-step chain-of-thought reasoning with the Mistral API |
-| `python -m scripts.baseline_local` | Run the original DeepSeek API baseline |
-| `python -m scripts.run_ministral_reasoning --model-dir "path/to/checkpoint"` | Run a local Ministral checkpoint on a CUDA GPU |
-| `python -m scripts.prepare_data` | Download HotpotQA and write the evaluation data and training sample |
-| `python -m scripts.prepare_hard_subset` | Create a reproducible sample of hard training questions |
+The direct baseline uses built-in `--prompt-version` values (`minV1`, `midV1`, `longV1`). The example previews the medium prompt with the same questions and token budget. Use a different run ID for each variant. The same paid `--execute` option applies.
 
-The 200 hard training samples are already included in the repository. The command below evaluates all 200 questions using direct prompting and **makes paid API calls**:
-
-```cmd
-python -m scripts.baseline_mistral_api ^
-  --model mistral-small-latest ^
-  --data data/splits/local_train_hard_200_seed2026.json ^
-  --limit 200 ^
-  --prompt-version minV1 ^
-  --run-id small_minV1_200_run1 --execute
-
-```
-
-To preview formatted prompts without calling the API, omit `--execute` from the command.
-
-## 2.3 Prompt Variants & Experiment Settings
-
-Modify these flags to test different models, prompt ceilings, or dataset splits:
-
-| Argument | Options & Usage |
-| --- | --- |
-| `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules) |
-| `--limit` | Try `5` questions first for verification, then `200` for the full benchmark run |
-| `--data` | Path to the JSON dataset file |
-| `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`) |
-
-**Always assign a new `--run-id` whenever you change the model, prompt version, question count, or other experiment settings.**
-
-To inspect the exact text of the available prompt templates:
-
-```cmd
+```sh
 python -m scripts.baseline_mistral_api --list-prompts
-
+python -m scripts.baseline_mistral_api --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-version midV1 --run-id direct_midV1.1
 ```
 
-## 2.4 Viewing Results & Resuming Runs
-
-Outputs for prompting and API baselines are written to `results/<run-id>/`:
-
-* `metrics.json`: Exact Match (EM) and F1 scores alongside the completed question count (`"status": "COMPLETE"` indicates all questions have finished).
-* `records.json`: Per-question model predictions, reference answers, and individual scores.
-
-If a run is interrupted, resolve the issue and re-run the exact same command; the script will automatically resume from the remaining unfinished questions.
+For other experiments, [baseline_local.py](scripts/baseline_local.py) uses the DeepSeek API (`DEEPSEEK_API_KEY`), and [run_ministral_reasoning.py](scripts/run_ministral_reasoning.py) uses a local CUDA checkpoint. The [data preparation](scripts/prepare_data.py) and [subset sampling](scripts/prepare_hard_subset.py) scripts are optional because this repository already includes the 200 questions.
 
 ---
 
@@ -390,89 +418,7 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 
 # Part II: Prompting & Reasoning Baselines (Local / API Experiments)
 
-Use this track to evaluate closed-book prompt ceilings and determine which prompting formats perform best—comparing direct answering (`baseline_mistral_api`) against structured step-by-step reasoning (`baseline_reasoning`) across minimal, medium, and detailed prompt templates (`minV1`, `midV1`, `longV1`).
-
-## 2.1 First-Time Local Setup
-
-Create a local virtual environment and install the API client dependencies:
-
-```cmd
-python -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install openai python-dotenv ujson
-
-```
-
-Create a `.env` file in the project root and add your API key (do not commit this file):
-
-```dotenv
-MISTRAL_API_KEY=your_api_key_here
-
-```
-
-Whenever you reopen the terminal, activate the environment before running scripts:
-
-```cmd
-.venv\Scripts\activate.bat
-
-```
-
-## 2.2 Running Prompting & Baseline Scripts
-
-Run all commands from the project root. Experiment and data-preparation scripts live in `scripts/`, sharing utilities in `src/`. By default, the four experiment commands run in **preview mode**; append `--execute` to send live requests.
-
-| Command | Purpose |
-| --- | --- |
-| `python -m scripts.baseline_mistral_api` | Answer questions directly with the Mistral API (`minV1`, `midV1`, `longV1`) |
-| `python -m scripts.baseline_reasoning` | Generate structured step-by-step chain-of-thought reasoning with the Mistral API |
-| `python -m scripts.baseline_local` | Run the original DeepSeek API baseline |
-| `python -m scripts.run_ministral_reasoning --model-dir "path/to/checkpoint"` | Run a local Ministral checkpoint on a CUDA GPU |
-| `python -m scripts.prepare_data` | Download HotpotQA and write the evaluation data and training sample |
-| `python -m scripts.prepare_hard_subset` | Create a reproducible sample of hard training questions |
-
-The 200 hard training samples are already included in the repository. The command below evaluates all 200 questions using direct prompting and **makes paid API calls**:
-
-```cmd
-python -m scripts.baseline_mistral_api ^
-  --model mistral-small-latest ^
-  --data data/splits/local_train_hard_200_seed2026.json ^
-  --limit 200 ^
-  --prompt-version minV1 ^
-  --run-id small_minV1_200_run1 --execute
-
-```
-
-To preview formatted prompts without calling the API, omit `--execute` from the command.
-
-## 2.3 Prompt Variants & Experiment Settings
-
-Modify these flags to test different models, prompt ceilings, or dataset splits:
-
-| Argument | Options & Usage |
-| --- | --- |
-| `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules) |
-| `--limit` | Try `5` questions first for verification, then `200` for the full benchmark run |
-| `--data` | Path to the JSON dataset file |
-| `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`) |
-
-**Always assign a new `--run-id` whenever you change the model, prompt version, question count, or other experiment settings.**
-
-To inspect the exact text of the available prompt templates:
-
-```cmd
-python -m scripts.baseline_mistral_api --list-prompts
-
-```
-
-## 2.4 Viewing Results & Resuming Runs
-
-Outputs for prompting and API baselines are written to `results/<run-id>/`:
-
-* `metrics.json`: Exact Match (EM) and F1 scores alongside the completed question count (`"status": "COMPLETE"` indicates all questions have finished).
-* `records.json`: Per-question model predictions, reference answers, and individual scores.
-
-If a run is interrupted, resolve the issue and re-run the exact same command; the script will automatically resume from the remaining unfinished questions.
+See the [Part II guide](#21-local-setup) above to [reproduce the three V1.1 scores](#22-reproduce-the-saved-scores) or [preview the original prompts](#23-preview-the-original-prompts-for-free).
 
 ---
 
