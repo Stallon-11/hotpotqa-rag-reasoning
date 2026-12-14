@@ -6,7 +6,7 @@ This repository is divided into three distinct experimental tracks:
 
 * **Part I — RAG System & Ablation Evaluations (Kaggle Dual T4 GPUs / Google Colab / Local Notebook):** Full-scale retrieval, context-filtering, and System 6 ablation pipelines (`Systems 1–6` and subtypes `6a–6h`) configured to run on Kaggle (or via Google Colab / `notebook/HotPotQA_Systems_evaluations.ipynb`), write final prediction files to `hotpotqa-rag-reasoning/outputs/`, and score them with the repository evaluation script in `scripts/`.
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
-* **Part III — Closed-Book Fine-Tuning (Google Colab):** Notebook, saved checkpoint predictions (`outputs/finetune_<pairs>x<epoch>.json`), and evaluation records for producing **`ministral-3-3b-hotpotqa-bf16-90000`** (alongside `10k` and `30k` variants) on HotpotQA training subsets.
+* **Part III — Closed-Book Fine-Tuning (Google Colab):** Notebook, saved checkpoint predictions (`outputs\MidV1Base - Fune Tuned Prediction file\finetune_baseline_midV1_prediction.json`), and evaluation records for producing **`ministral-3-3b-hotpotqa-bf16-90000`** (alongside `10k` and `30k` variants) on HotpotQA training subsets.
 
 ---
 
