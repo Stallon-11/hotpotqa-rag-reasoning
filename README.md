@@ -9,7 +9,7 @@ This repository is divided into two distinct experimental tracks:
 
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
 
-* **Part III — Closed-Book QLoRA Fine-Tuning: Notebook and evaluation records for producing ministral-3-3b-hotpotqa-bf16-90000 (alongside 10k and 30k variants) on HotpotQA training subsets, with results stored in Fine-Tuning Results/.
+* **Part III — Closed-Book QLoRA Fine-Tuning:** Notebook and evaluation records for producing ministral-3-3b-hotpotqa-bf16-90000 (alongside 10k and 30k variants) on HotpotQA training subsets, with results stored in Fine-Tuning Results/.
 
 ---
 
