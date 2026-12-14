@@ -7,8 +7,13 @@ ROOT_DIRECTORY = Path(__file__).resolve().parent.parent
 
 @dataclass
 class PathConfig:
-    # dataset_directory: Path = ROOT_DIRECTORY / "dataset"
-    dataset_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")
+    # Checks if the pipeline is being ran on kaggle
+    kaggle: bool = Path("/kaggle/working/").exists()
+
+    if kaggle:
+        dataset_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")
+    else:
+        dataset_directory: Path = ROOT_DIRECTORY / "dataset"
     
     output_directory: Path = ROOT_DIRECTORY / "outputs"
     checkpoint_directory: Path = ROOT_DIRECTORY / "checkpoints"
@@ -21,23 +26,19 @@ class PathConfig:
 
     meta_data_file: Path = ROOT_DIRECTORY / "checkpoints" / "metadata.json"
 
-    mistral_3_3b_instruct_directory: str = os.environ.get(
-        "MISTRAL_MODEL_DIR",
-        "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512",
-    )
-    local_fast_instruct_model_directory: Path = Path("/tmp/ministral-3-3b-instruct-2512")
 
-    mistral_3_3b_FT_directory: str = os.environ.get(
-            "MISTRAL_MODEL_DIR",
-            "/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000",
-        )
-    local_fast_FT_model_directory: Path = Path("/tmp/ministral-3-3b-hotpotqa-bf16-90000")
+    mistral_3_3b_instruct_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/ministral-3-3b-instruct-2512")
+    local_fast_instruct_model_directory: Path = ROOT_DIRECTORY / "ministral-3-3b-instruct-2512"
+
+    mistral_3_3b_FT_directory: Path = Path("/kaggle/input/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000")
+    local_fast_FT_model_directory: Path = ROOT_DIRECTORY / "ministral-3-3b-hotpotqa-bf16-90000"
 
     def get_metadata_file(self, system: int) -> Path:
         return self.checkpoint_directory / f"metadata_system_{system}.json"
 
     def get_predictions_file(self, system: int) -> Path:
         return self.output_directory / f"system_{system}.json"
+
 
 
 @dataclass
