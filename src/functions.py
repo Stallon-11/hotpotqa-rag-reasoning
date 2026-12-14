@@ -41,24 +41,23 @@ def create_batches(data: List[Dict[str, Any]], batch_size: int) -> List[List[Dic
         batches.append(new_batch)
     return batches
 
-def stage_model_to_local_disk(source_dir: str, target_dir: Path) -> str:
-    src = Path(source_dir)
-    if not src.exists():
+def stage_model_to_local_disk(source_dir: Path, target_dir: Path) -> str:
+    if not source_dir.exists():
         raise FileNotFoundError(
-            f"Could not find the model directory at '{src}'. "
+            f"Could not find the model directory at '{source_dir}'. "
             "Make sure the Mistral dataset is attached under 'Add Input' in Kaggle."
         )
 
     # Reading directly from /kaggle/input is quite slow, so copy the weights
     # over to local working storage if they haven't been staged yet.
-    if not str(src).startswith("/kaggle/input"):
-        return str(src)
+    if not str(source_dir).startswith("/kaggle/input"):
+        return str(source_dir)
 
     if not (target_dir / "config.json").exists():
-        print(f"Copying model weights from {src} to {target_dir}...")
+        print(f"Copying model weights from {source_dir} to {target_dir}...")
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        for item in src.iterdir():
+        for item in source_dir.iterdir():
             dest = target_dir / item.name
             if item.is_file() and not dest.exists():
                 shutil.copy2(item, dest)
@@ -113,3 +112,4 @@ def stage_vector_db(vectordb_config: VectorDBConfig) -> None:
         src=src_dir,
         dst_dir=dst_dir
     )
+
