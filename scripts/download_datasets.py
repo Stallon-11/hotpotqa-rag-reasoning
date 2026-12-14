@@ -11,7 +11,7 @@ def save_dataset(dataset: List[Any], file_path: Path) -> None:
     print(f"SAVED DATASET TO {file_path.resolve()} ({len(dataset)} examples)")
 
 
-def main() -> None:
+def download_datasets() -> None:
     config_path = PathConfig()
     # Load the distractor configuration
     ds = load_dataset("hotpotqa/hotpot_qa", "distractor")
@@ -36,4 +36,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    download_datasets()
