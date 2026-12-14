@@ -1,6 +1,6 @@
 # hotpotqa-rag-reasoning
 
-Multi-hop Open Question Answering and Retrieval-Augmented Generation (RAG) evaluation repository on **HotpotQA** using **Ministral-3-3B-Instruct-2512**, a QLoRA fine-tuned `90k` checkpoint, and **all-MiniLM-L6-v2** embeddings.
+Multi-hop Open Question Answering and Retrieval-Augmented Generation (RAG) evaluation repository on **HotpotQA** using **Ministral-3-3B-Instruct-2512**, the QLoRA fine-tuned **`ministral-3-3b-hotpotqa-bf16-90000`** checkpoint, and **all-MiniLM-L6-v2** embeddings.
 
 This repository is divided into three distinct experimental tracks:
 
@@ -10,7 +10,7 @@ This repository is divided into three distinct experimental tracks:
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
 
 
-* **Part III — Closed-Book QLoRA Fine-Tuning:** Notebook and evaluation records for fine-tuning `Ministral-3-3B-Instruct-2512` on HotpotQA training subsets (`10k`, `30k`, and `90k` pairs), with results stored in `Fine-Tuning Results`.
+* **Part III — Closed-Book QLoRA Fine-Tuning:** Notebook and evaluation records for producing **`ministral-3-3b-hotpotqa-bf16-90000`** (and `10k` / `30k` variants) on HotpotQA training subsets, with results stored in `Fine-Tuning Results/`.
 
 
 
@@ -29,7 +29,7 @@ Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 
 > * **Local Notebook & Single-GPU Compatibility:** If you prefer not to use Kaggle or Colab, you can run the local notebook located at `notebook/HotPotQA_Systems_evaluations.ipynb`. While execution on a single GPU should work, it has not been extensively tested; if running in a non-Kaggle environment, expect potential path, configuration, or hardware bugs and errors.
 > * **Updating `src/config.py`:** By default, `hotpotqa-rag-reasoning/src/config.py` points to Kaggle input paths (`/kaggle/input/datasets/stallonfernandes/...`). If you are **not** running on Kaggle, update `PathConfig` and `VectorDBConfig` in `hotpotqa-rag-reasoning/src/config.py` to point to your local directories instead:
 > * `dataset_directory`: switch from `Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")` to `ROOT_DIRECTORY / "dataset"` (or your local HotpotQA directory).
-> * `mistral_3_3b_instruct_directory` & `mistral_3_3b_FT_directory`: point to your local model weight paths (or set the `MISTRAL_MODEL_DIR` environment variable).
+> * `mistral_3_3b_instruct_directory` & `mistral_3_3b_FT_directory`: point to your local base (`Ministral-3-3B-Instruct-2512`) and fine-tuned (`ministral-3-3b-hotpotqa-bf16-90000`) model weight paths (or set the `MISTRAL_MODEL_DIR` environment variable).
 > * `kaggle_db_path` / `db_path`: ensure `VectorDBConfig` resolves to your local `ROOT_DIRECTORY / "chroma_db"` directory.
 > 
 > 
@@ -43,9 +43,11 @@ When running on Kaggle (or using `scripts.initialise_notebook`), the pipeline re
 | Input | Purpose | Kaggle Dataset Link |
 | --- | --- | --- |
 | **Compiled VectorDB** | Pre-built Chroma vector index over the pooled HotpotQA corpus (`483,682` passages) | [stallonfernandes/hotpot-distractor-vector-db](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-vector-db) |
-| **Base LLM (`Ministral-3-3B`)** | Local `Ministral-3-3B-Instruct-2512` weights used across Systems 1–4 and 6 | [stallonfernandes/ministral-3-3b-instruct-2512](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-instruct-2512) |
-| **Fine-Tuned LLM (`90k` BF16)** | QLoRA fine-tuned `Ministral-3-3B` checkpoint (`90,000` training pairs) used in System 5 and ablation `6g` | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
-| **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset) |
+| **Base LLM (`Ministral-3-3B-Instruct-2512`)** | Local base model weights used across Systems 1–4 and 6 | [stallonfernandes/ministral-3-3b-instruct-2512](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-instruct-2512) |
+| **Fine-Tuned LLM (`ministral-3-3b-hotpotqa-bf16-90000`)** | Fine-tuned BF16 checkpoint (`90,000` training pairs) used in System 5 and ablation `6g` | [stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000](https://www.kaggle.com/datasets/stallonfernandes/ministral-3-3b-hotpotqa-bf16-90000) |
+| **HotpotQA Dataset** | HotpotQA distractor splits (`hotpot_dev_distractor_v1.json` and training files) | [stallonfernandes/hotpot-distractor-datatset](https://www.kaggle.com/datasets/stallonfernandes/hotpot-distractor-datatset)
+
+ |
 
 ## 1.2 Sequence of Commands to Run the Notebook
 
@@ -112,7 +114,7 @@ Once `GPU T4 x2` is selected in Kaggle (or `T4 GPU` in Google Colab, with the fo
 # Ablation Test 6f (k=3, mean similarity, Base, Direct)
 !python -m scripts.run_pipeline --systems 6 --subtype f
 
-# Ablation Test 6g (k=3, max similarity, Fine-Tuned 90k, Direct)
+# Ablation Test 6g (k=3, max similarity, Fine-Tuned ministral-3-3b-hotpotqa-bf16-90000, Direct)
 !python -m scripts.run_pipeline --systems 6 --subtype g
 
 # Ablation Test 6h (k=3, max similarity, Base, Chain-of-Thought)
@@ -141,9 +143,11 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 | `--system 2` | Full supplied-context reader | Supplied (`10` paragraphs) | 45.63 | 59.06 |
 | `--system 3` | Single-hop naive RAG (`all-MiniLM-L6-v2` + Chroma) | Pooled corpus (top-`3`) | 20.72 | 27.55 |
 | `--system 4` | Multi-hop iterative RAG (up to `2` sequential hops) | Pooled corpus (`<6` passages) | 23.28 | 31.80 |
-| `--system 5` | Parallel multi-query CoT RAG (fine-tuned `90k` model) | Pooled corpus (`<13` passages) | 16.85 | 25.74 |
+| `--system 5` | Parallel multi-query CoT RAG (`ministral-3-3b-hotpotqa-bf16-90000`) | Pooled corpus (`<13` passages) | 16.85 | 25.74 |
 | `--system 6` | Sentence-level similarity context filter (`k=3`) | Supplied (top-`3` of `10`) | 35.41 | 45.64 |
-| `--systems 6 --subtype a–h` | System 6 one-factor ablations (`k`, ranking, weights, CoT) | Supplied (`500` train questions) | — | — |
+| `--systems 6 --subtype a–h` | System 6 one-factor ablations (`k`, ranking, weights, CoT) | Supplied (`500` train questions) | — | —
+
+ |
 
 ---
 
@@ -210,12 +214,12 @@ Modify these flags to test different models, prompt ceilings, or dataset splits:
 | Argument | Options & Usage |
 | --- | --- |
 | `--model` | `mistral-small-latest` or `ministral-14b-2512` |
-| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules)
-
- |
+| `--prompt-version` | `minV1` (minimal instruction), `midV1` (concise normalised answer rules), or `longV1` (detailed formatting rules) |
 | `--limit` | Try `5` questions first for verification, then `200` for the full benchmark run |
 | `--data` | Path to the JSON dataset file |
-| `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`) |
+| `--run-id` | Unique experiment identifier (e.g. `ministral_midV1_200_run1`)
+
+ |
 
 **Always assign a new `--run-id` whenever you change the model, prompt version, question count, or other experiment settings.**
 
@@ -237,14 +241,17 @@ If a run is interrupted, resolve the issue and re-run the exact same command; th
 
 ---
 
-# Part III: Fine-Tuning (`Ministral-3-3B-Instruct-2512`)
+# Part III: Fine-Tuning (`ministral-3-3b-hotpotqa-bf16-90000`)
 
-Use this track to reproduce the closed-book QLoRA fine-tuning experiments on `Ministral-3-3B-Instruct-2512` across subsets of `10,000`, `30,000`, and `90,000` HotpotQA training pairs.
+Use this track to reproduce the closed-book QLoRA fine-tuning experiments that produced the **`ministral-3-3b-hotpotqa-bf16-90000`** checkpoint (alongside `10k` and `30k` training subsets) on HotpotQA.
 
 * **Fine-Tuning Notebook:** `notebooks/Fine_tune_Allin1_final.ipynb`
 * **Results Folder:** `Fine-Tuning Results/`
 
 ## 3.1 Training Configuration & Artefacts
+
+* **Fine-Tuned Model Checkpoint:** `ministral-3-3b-hotpotqa-bf16-90000` (merged BF16 checkpoint trained on `90,000` HotpotQA pairs).
+
 
 * **Method & Hyperparameters:** 4-bit QLoRA (`rank = 16`, `alpha = 16` on attention layers), trained with the `midV1` prompt template where loss is computed on answer tokens only (batch size `32`, learning rate `1e-4`, `5` warm-up steps, linear decay).
 
@@ -253,7 +260,3 @@ Use this track to reproduce the closed-book QLoRA fine-tuning experiments on `Mi
 
 
 * **Stored Outputs:** All checkpoint evaluation logs, metrics, and training summaries are saved inside the `Fine-Tuning Results/` directory (the `90k` epoch 3 checkpoint achieved the peak closed-book Dev score of `20.28%` EM / `29.01%` F1 and is used in System 5 and ablation `6g`).
-
-
-
-For a practical walkthrough of fine-tuning a 3B instruction model with QLoRA and PEFT, see [Fine-Tune Llama 3.2 3B with PEFT and QLoRA](https://www.youtube.com/watch?v=l6MF98kpLwM). This video demonstrates the end-to-end QLoRA adapter setup and training workflow used for 3B-parameter models.
