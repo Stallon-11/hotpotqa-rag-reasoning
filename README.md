@@ -146,7 +146,7 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 
 We compared direct answers with structured reasoning on the same [200 hard HotpotQA training questions](data/splits/local_train_hard_200_seed2026.json) (seed 2026). The model received only the prompt and question. Both methods used `mistral-small-latest`, temperature 0 and a limit of 1,024 output tokens per question.
 
-**To check the scores in the [V1.1 plot](plots/v1_1_results.png), follow Sections 2.1 and 2.2.** You can do this locally without an API key, GPU or dataset download. Sections 2.3–2.5 cover generating new answers.
+**To check the scores in the [V1.1 plot](plots/v1_1_results.png), follow Sections 2.1 and 2.2.** You can do this locally without an API key, GPU or dataset download. To [generate new reasoning results](#24-generate-new-reasoning-results-with-the-mistral-api), follow Sections 2.1, 2.3 and 2.4.
 
 ## 2.1 Local setup
 
@@ -216,34 +216,70 @@ for version in ('minV1.1', 'midV1.1', 'longV1.1'):
 Choose a command below to preview the first question and its prompt. Check that the script selects 200 questions and prints `Preview only`. These commands make no API calls.
 
 ```sh
-python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/minV1.1.txt --run-id rerun_minV1.1
-python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/midV1.1.txt --run-id rerun_midV1.1
-python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/longV1.1.txt --run-id rerun_longV1.1
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/minV1.1.txt --run-id mistral_reasoning_minV1.1_hard200_run2
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/midV1.1.txt --run-id mistral_reasoning_midV1.1_hard200_run2
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/longV1.1.txt --run-id mistral_reasoning_longV1.1_hard200_run2
 ```
 
-## 2.4 Generate and evaluate new answers (optional, paid)
+## 2.4 Generate new reasoning results with the Mistral API
 
-Install the API client packages in the same environment.
+From the repository root, activate the environment from [Section 2.1](#21-local-setup) and run the first code block in [Section 2.3](#23-preview-the-original-prompts-for-free) to create the three prompt files. You can skip the offline evaluation in Section 2.2.
 
 ```sh
-python -m pip install openai python-dotenv
+python -m pip install openai python-dotenv ujson
 ```
 
-Set `MISTRAL_API_KEY` in a local `.env` file at the repository root. Keep the key private and leave the file out of Git.
+Add the following line to a local `.env` file in the repository root. Replace the placeholder with your Mistral API key and keep the file out of Git.
 
 ```dotenv
 MISTRAL_API_KEY=your_api_key_here
 ```
 
-**Appending `--execute` to a preview command sends paid requests to Mistral.** Each full variant asks 200 questions, or 600 for all three. To try five questions first, change `--limit` to `5` and use a separate run ID such as `trial_mid_5`. New generations may differ from the saved answers because the model behind `mistral-small-latest` can change.
+**Commands with `--execute` send paid requests to Mistral.** Each variant answers the same 200 questions. Allow for 600 requests across all three variants, plus five for the optional test.
 
-The script saves new files in `results/<run-id>/`. Check `metrics.json` for `"status": "COMPLETE"` and `"completed": 200` before comparing a full run. For example, after executing the full midV1.1 command, score its predictions with the same evaluator.
+### Try five questions first (optional)
 
 ```sh
-python -X utf8 -m scripts.evaluation results/rerun_midV1.1/predictions.json data/splits/local_train_hard_200_seed2026.json
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 5 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/midV1.1.txt --run-id reasoning_test_5 --execute
 ```
 
-To resume an interrupted run, repeat its exact command including `--execute`. Keep the data file, prompt and settings unchanged. Use a fresh `--run-id` for a new experiment. Each run saves the settings in `config.json`, individual replies and scores in `records.json`, final answers in `predictions.json` and summary scores in `metrics.json`.
+Check `results/reasoning_test_5/metrics.json` for `"completed": 5`. Use the scores in that file for this test. The full evaluator below counts the other 195 questions as unanswered.
+
+### Generate 200 answers per prompt
+
+Run the command for each variant you want to test. The script writes to `results/<run-id>/` and keeps the saved [V1.1 results](outputs/reasoning/) unchanged.
+
+**minV1.1**
+
+```sh
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/minV1.1.txt --run-id mistral_reasoning_minV1.1_hard200_run2 --execute
+```
+
+**midV1.1**
+
+```sh
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/midV1.1.txt --run-id mistral_reasoning_midV1.1_hard200_run2 --execute
+```
+
+**longV1.1**
+
+```sh
+python -m scripts.baseline_reasoning --data data/splits/local_train_hard_200_seed2026.json --limit 200 --model mistral-small-latest --max-tokens 1024 --prompt-file .venv/longV1.1.txt --run-id mistral_reasoning_longV1.1_hard200_run2 --execute
+```
+
+To **resume** an interrupted run, repeat the same command. The script skips questions already saved in `records.json`. To **start fresh** if you have used `run2` before, replace `run2` with an unused suffix such as `run3` in both the generation command and the evaluation path.
+
+### Evaluate the new predictions
+
+For each variant you ran, check that its `metrics.json` shows `"status": "COMPLETE"` and `"completed": 200`. Then run the matching command below.
+
+```sh
+python -X utf8 -m scripts.evaluation results/mistral_reasoning_minV1.1_hard200_run2/predictions.json data/splits/local_train_hard_200_seed2026.json
+python -X utf8 -m scripts.evaluation results/mistral_reasoning_midV1.1_hard200_run2/predictions.json data/splits/local_train_hard_200_seed2026.json
+python -X utf8 -m scripts.evaluation results/mistral_reasoning_longV1.1_hard200_run2/predictions.json data/splits/local_train_hard_200_seed2026.json
+```
+
+Compare `em` and `f1` with [Section 2.2](#22-reproduce-the-saved-scores) after multiplying by 100. Scores can vary when the model behind `mistral-small-latest` changes. Each run also saves its settings in `config.json` and individual responses and scores in `records.json`.
 
 ## 2.5 Compare with direct prompting
 
@@ -418,7 +454,7 @@ python -m scripts.evaluation outputs\system_1.json dataset\hotpot_dev_distractor
 
 # Part II: Prompting & Reasoning Baselines (Local / API Experiments)
 
-See the [Part II guide](#21-local-setup) above to [reproduce the three V1.1 scores](#22-reproduce-the-saved-scores) or [preview the original prompts](#23-preview-the-original-prompts-for-free).
+See the [Part II guide](#21-local-setup) above to [reproduce the three V1.1 scores](#22-reproduce-the-saved-scores), [preview the original prompts](#23-preview-the-original-prompts-for-free) or [generate new reasoning results](#24-generate-new-reasoning-results-with-the-mistral-api).
 
 ---
 
