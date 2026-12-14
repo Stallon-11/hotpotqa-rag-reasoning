@@ -221,3 +221,57 @@ Outputs for prompting and API baselines are written to `results/<run-id>/`:
 * `records.json`: Per-question model predictions, reference answers, and individual scores.
 
 If a run is interrupted, resolve the issue and re-run the exact same command; the script will automatically resume from the remaining unfinished questions.
+
+---
+
+# Part III: Closed-book fine-tuning (Google Colab)
+
+## 3.1 Check the saved predictions
+
+Each checkpoint answered the same 7,405 HotpotQA Dev questions using the `midV1` prompt and the question alone. Each linked score below gives **answer EM / F1 (%)** and opens the corresponding prediction file in `outputs/`.
+
+| Epoch | 10,000 pairs | 30,000 pairs | 90,000 pairs |
+| --- | --- | --- | --- |
+| 1 | [18.10 / 26.50](outputs/finetune_10000x1.json) | [18.65 / 27.43](outputs/finetune_30000x1.json) | [19.74 / 28.55](outputs/finetune_90000x1.json) |
+| 2 | [17.91 / 26.70](outputs/finetune_10000x2.json) | [19.08 / 27.94](outputs/finetune_30000x2.json) | [19.99 / 29.03](outputs/finetune_90000x2.json) |
+| 3 | [17.84 / 26.51](outputs/finetune_10000x3.json) | [19.12 / 27.62](outputs/finetune_30000x3.json) | [20.28 / 29.01](outputs/finetune_90000x3.json) |
+| 4 | N/A | N/A | [19.96 / 28.48](outputs/finetune_90000x4.json) |
+| 5 | N/A | N/A | [19.28 / 27.57](outputs/finetune_90000x5.json) |
+
+In `finetune_<pairs>x<epoch>.json`, `epoch` is the checkpoint number within a run. For example, `finetune_90000x3.json` comes from epoch 3 of the five-epoch run on 90,000 distinct pairs.
+
+To check this file without a GPU, follow the local setup in [Section 1.3](#13-prediction-files--official-evaluation-script) to obtain the full Dev file and install `ujson`. From the repository root, run
+
+```bash
+python -X utf8 -m scripts.evaluation outputs/finetune_90000x3.json dataset/hotpot_dev_distractor_v1.json
+```
+
+The expected answer scores are **20.28% EM** and **29.01% F1**. Use the `em` and `f1` fields. The model predicts answers only, so the supporting fact lists (`sp`) are empty.
+
+## 3.2 Reproduce the training runs
+
+Open [Fine_tune_Allin1_final.ipynb](notebooks/Fine_tune_Allin1_final.ipynb) in Google Colab and select a GPU runtime. The reported runs used one NVIDIA L4. Change the following four settings in the notebook before selecting **Runtime > Run all**.
+
+| Setting | Notebook default | Reported runs |
+| --- | --- | --- |
+| `EPOCHS_10K` | 1 | 3 |
+| `EPOCHS_30K` | 0 | 3 |
+| `EPOCHS_90K` | 0 | 5 |
+| `TRAIN_BATCH_SIZE` | 8 | 32 |
+
+Keep `HOTPOTQA = True`, `EVAL_BATCH_SIZE = 64`, `USE_GRADIENT_CHECKPOINTING = False`, `RUN_OFFICIAL_DEV = True` and `OFFICIAL_DEV_RUN = "all"`. Authorise Google Drive access when prompted. The plan should show three training runs and 11 checkpoints.
+
+Setting an epoch count to zero skips that scale. Each run has one linear learning-rate schedule. If you only need the 90,000-pair run, set the first two epoch counts to zero and leave `EPOCHS_90K = 5`. Reducing this to three epochs would change the learning rate before the `90000x3` checkpoint.
+
+The notebook shuffles 90,447 training examples once (seed 2026) and reserves the last 447 for internal evaluation. The three runs use the first 10,000, 30,000 and 90,000 pairs of that same shuffle. Each starts from the same 4-bit model and trains rank-16 QLoRA adapters on the language model's attention layers. Only answer tokens contribute to the loss.
+
+
+Evaluation uses greedy decoding with a limit of 128 new tokens and the official HotpotQA answer scoring functions. The [recorded run plan](https://github.com/Stallon-11/hotpotqa-rag-reasoning/blob/906a76b54db0c4db0113255a74013b09c31abbce/Result/plan.json) includes the model and dataset revisions, prompt, package versions and holdout IDs.
+
+## 3.3 Locate the results
+
+The last cell prints the path to `results.zip` under `MyDrive/hotpotqa_train_holdout447/`.
+
+* `official_dev_comparison.csv` contains scores on all 7,405 Dev questions for each evaluated checkpoint.
+* To recreate the files linked in Section 3.1, copy each `<pairs>x<epoch>/official_dev/predictions.json` from the archive to `outputs/finetune_<pairs>x<epoch>.json` in the repository.
+* `epoch_comparison.csv`, `pairwise_comparison.csv` and each run's `answers.csv` cover the 447 questions held out from the training split.
