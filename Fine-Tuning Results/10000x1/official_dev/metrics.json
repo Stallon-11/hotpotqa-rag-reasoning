@@ -1,0 +1,1 @@
+{"scale": "10000", "epoch": 1, "total_epochs": 3, "prompt": "midV1", "questions": 7405, "eval_batch_size": 64, "EM": 0.18095881161377447, "F1": 0.2649622633980095, "weights_sha256": "ec50156c614b421e3f3b0f48f7f9227ae1b6635e69c39f7349c4fdf90f928b13", "run_key": "63ba076314ce79df44be", "answer_digest": "fe84e3e375ed780a5819"}

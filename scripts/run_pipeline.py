@@ -115,7 +115,7 @@ def main(args: argparse.Namespace) -> None:
 
      
     vectordb_collection: Optional[Collection] = None
-    if needs_vectordb:
+    if needs_vectordb and config_path.kaggle:
         stage_vector_db(config_vector)
         vectordb_collection = get_vector_collection(config=config_vector)
 
@@ -123,15 +123,24 @@ def main(args: argparse.Namespace) -> None:
     context_filter: Optional[Context_Filter] = (
         Context_Filter() if needs_context_filter else None
     )
+    if config_path.kaggle:
+        fast_base_model_dir = stage_model_to_local_disk(
+            source_dir=config_path.mistral_3_3b_instruct_directory,
+            target_dir=config_path.local_fast_instruct_model_directory,
+        )
+        fast_FT_model_dir = stage_model_to_local_disk(
+            source_dir=config_path.mistral_3_3b_FT_directory,
+            target_dir=config_path.local_fast_FT_model_directory,
+        )
+    else:
+        print("[KAGGLE NOT DETECTED] Defaulting to assumption that you ran python -m scripts.initialise_notebook")
+        print("If you didn't ran scripts.initialise_notebook, stop this script and run scripts.initialise_notebook first!!!")
+        print("scripts.initialise_notebook downloads and saves the necessary files, if running on kaggle it is not needed.")
 
-    fast_base_model_dir = stage_model_to_local_disk(
-        source_dir=config_path.mistral_3_3b_instruct_directory,
-        target_dir=config_path.local_fast_instruct_model_directory,
-    )
-    fast_FT_model_dir = stage_model_to_local_disk(
-        source_dir=config_path.mistral_3_3b_FT_directory,
-        target_dir=config_path.local_fast_FT_model_directory,
-    )
+        fast_base_model_dir = config_path.local_fast_instruct_model_directory
+        fast_FT_model_dir = config_path.local_fast_FT_model_directory
+
+
 
     prompt_method = "direct"
     model_directory_list = [fast_base_model_dir, fast_base_model_dir]
