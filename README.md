@@ -6,7 +6,7 @@ This repository is divided into three distinct experimental tracks:
 
 * **Part I — RAG System & Ablation Evaluations (Kaggle Dual T4 GPUs / Google Colab / Local Notebook):** Full-scale retrieval, context-filtering, and System 6 ablation pipelines (`Systems 1–6` and subtypes `6a–6h`) configured to run on Kaggle (or via Google Colab / `notebook/HotPotQA_Systems_evaluations.ipynb`), write final prediction files to `hotpotqa-rag-reasoning/outputs/`, and score them with the repository evaluation script in `scripts/`.
 * **Part II — Prompting & Reasoning Baselines (Local / API):** Controlled scripts for testing prompt ceilings—comparing direct answering against structured chain-of-thought (CoT) reasoning across prompt variants (`minV1`, `midV1`, `longV1`) and local checkpoints.
-* **Part III — Closed-Book Fine-Tuning (Google Colab):** Notebook, saved checkpoint predictions (`outputs\MidV1Base - Fune Tuned Prediction file\finetune_baseline_midV1_prediction.json`), and evaluation records for producing **`ministral-3-3b-hotpotqa-bf16-90000`** (alongside `10k` and `30k` variants) on HotpotQA training subsets.
+* **Part III — Closed-Book Fine-Tuning (Google Colab):** Notebook, saved checkpoint predictions (`outputs/MidV1Base - Fune Tuned Prediction file/finetune_baseline_midV1_prediction.json` and `outputs/finetune_<pairs>x<epoch>.json`), and evaluation records for producing **`ministral-3-3b-hotpotqa-bf16-90000`** (alongside `10k` and `30k` variants) on HotpotQA training subsets.
 
 ---
 
@@ -20,13 +20,8 @@ Use this track to run the end-to-end RAG pipelines (`Systems 1–6`) and System 
 
 > **Hardware, Colab & Non-Kaggle Configuration Note:**
 > * **Google Colab Setup:** You can also run the evaluations on Google Colab using the linked notebook above—make sure to select a **T4 GPU** runtime (`Runtime > Change runtime type > Hardware accelerator: T4 GPU`). Note that because the pipeline is optimised for Kaggle's **dual T4 GPUs** (`GPU T4 x2`) to process batches in parallel, running on a single T4 GPU in Colab will be slower than on Kaggle.
-> * **Local Notebook & Single-GPU Compatibility:** If you prefer not to use Kaggle or Colab, you can run the local notebook located at `notebook/HotPotQA_Systems_evaluations.ipynb`. While execution on a single GPU should work, it has not been extensively tested; if running in a non-Kaggle environment, expect potential path, configuration, or hardware bugs and errors.
-> * **Updating `src/config.py`:** By default, `hotpotqa-rag-reasoning/src/config.py` points to Kaggle input paths (`/kaggle/input/datasets/stallonfernandes/...`). If you are **not** running on Kaggle, update `PathConfig` and `VectorDBConfig` in `hotpotqa-rag-reasoning/src/config.py` to point to your local directories instead:
-> * `dataset_directory`: switch from `Path("/kaggle/input/datasets/stallonfernandes/hotpot-distractor-datatset")` to `ROOT_DIRECTORY / "dataset"` (or your local HotpotQA directory).
-> * `mistral_3_3b_instruct_directory` & `mistral_3_3b_FT_directory`: point to your local base (`Ministral-3-3B-Instruct-2512`) and fine-tuned (`ministral-3-3b-hotpotqa-bf16-90000`) model weight paths (or set the `MISTRAL_MODEL_DIR` environment variable).
-> * `kaggle_db_path` / `db_path`: ensure `VectorDBConfig` resolves to your local `ROOT_DIRECTORY / "chroma_db"` directory.
-> 
-> 
+> * **Local Notebook & Single-GPU Compatibility:** If you prefer not to use Kaggle or Colab, you can run the local notebook located at `notebook/HotPotQA_Systems_evaluations.ipynb`. While execution on a single GPU should work, it has not been extensively tested; if running in a non-Kaggle environment, expect potential hardware or runtime issues.
+> * **Automatic Path Detection (`src/config.py`):** `hotpotqa-rag-reasoning/src/config.py` automatically detects whether the code is running on Kaggle (by checking if `/kaggle/working/` exists) and switches between Kaggle input paths and local repository paths (`ROOT_DIRECTORY / "dataset"`, `ROOT_DIRECTORY / "chroma_db"`, and `ROOT_DIRECTORY / "ministral-3-3b-..."`). **You do not need to manually edit `src/config.py` or set environment variables** as long as you run `python -m scripts.initialise_notebook` during setup.
 > 
 > 
 
@@ -69,7 +64,7 @@ Once `GPU T4 x2` is selected in Kaggle (or `T4 GPU` in Google Colab, with the fo
 ```
 
 4. **[STEP 4] Initialise the environment (download LLMs, datasets, and pre-compiled VectorDB) and run the core RAG system evaluations**:
-> Running `python -m scripts.initialise_notebook` automatically downloads the required LLM model files, HotpotQA datasets, and the pre-compiled VectorDB from Kaggle. Because it fetches the pre-compiled index directly, **you do not need to run `scripts.download_datasets` or `scripts.build_vector_db**` when using this initialisation script.
+> Running `python -m scripts.initialise_notebook` automatically downloads the required LLM model files, HotpotQA datasets, and the pre-compiled VectorDB into the expected paths configured in `src/config.py`. Because it fetches the pre-compiled index directly, **you do not need to run `scripts.download_datasets`, run `scripts.build_vector_db`, or modify `src/config.py**` when using this initialisation script.
 
 
 
@@ -248,9 +243,9 @@ Each checkpoint answered the same `7,405` HotpotQA Dev questions using the `midV
 | 4 | N/A | N/A | [19.96 / 28.48](https://www.google.com/search?q=outputs/finetune_90000x4.json) |
 | 5 | N/A | N/A | [19.28 / 27.57](https://www.google.com/search?q=outputs/finetune_90000x5.json) |
 
-In `finetune_<pairs>x<epoch>.json`, `epoch` is the checkpoint number within a run. For example, `finetune_90000x3.json` comes from epoch 3 of the five-epoch run on `90,000` distinct pairs (which was merged into `ministral-3-3b-hotpotqa-bf16-90000` and used in System 5 and ablation `6g`).
+In `finetune_<pairs>x<epoch>.json`, `epoch` is the checkpoint number within a run. For example, `finetune_90000x3.json` comes from epoch 3 of the five-epoch run on `90,000` distinct pairs (which was merged into `ministral-3-3b-hotpotqa-bf16-90000` and used in System 5 and ablation `6g`). An additional baseline prediction file is also stored at `outputs/MidV1Base - Fune Tuned Prediction file/finetune_baseline_midV1_prediction.json`.
 
-To verify this file without a GPU, ensure the full Dev dataset is present (`dataset/hotpot_dev_distractor_v1.json`) and `ujson` is installed (see [Section 1.3](https://www.google.com/search?q=%2313-prediction-files--evaluation-script-scriptsevaluationpy)). From the repository root, run:
+To verify `finetune_90000x3.json` without a GPU, ensure the full Dev dataset is present (`dataset/hotpot_dev_distractor_v1.json`) and `ujson` is installed (see [Section 1.3](https://www.google.com/search?q=%2313-prediction-files--evaluation-script-scriptsevaluationpy)). From the repository root, run:
 
 ```bash
 python -X utf8 -m scripts.evaluation outputs/finetune_90000x3.json dataset/hotpot_dev_distractor_v1.json
